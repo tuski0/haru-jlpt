@@ -176,10 +176,9 @@ def build(source,output):
     for i,w in by_row.items():
         if w['id'] in removed:
             continue
-        before=by_id[w['id']]
         categories=[]
         if ';' in w['ko']:
-            w['ko']=w['ko'].replace('; ', ', ')
+            w['ko']=re.sub(r';\s*', ', ', w['ko'])
             categories.append('koreanSeparator')
         if i in CONTEXT or i in SHORTER:
             w['ko']=CONTEXT[i] if i in CONTEXT else SHORTER[i]
@@ -213,7 +212,7 @@ def build(source,output):
     live = {w['id']:w for w in clean}
     require(removed.isdisjoint(live) and set(live)|removed==set(by_id), 'partial ID coverage')
     require(set(aliases.values())<=set(live) and not set(aliases)&set(mapping['retired']), 'invalid alias')
-    require(sorted(i for w in clean for i in w['rows'])+[]==[i for i in range(2,8132) if i not in RETIRED], 'source rows')
+    require(sorted(i for w in clean for i in w['rows'])==[i for i in range(2,8132) if i not in RETIRED], 'source rows')
     for w in baseline:
         if w['id'] in mapping['retired']:
             continue
