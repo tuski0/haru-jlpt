@@ -7,7 +7,11 @@ import type { Word } from '../lib/vocabulary.ts';
 const { words } = JSON.parse(readFileSync(new URL('../jlpt-words.json', import.meta.url), 'utf8')) as { words: Word[] };
 
 test('written spelling and reading are independent, including real alternate readings', () => {
-  const word = words.find(item => item.id === 'fedc0efe30dc1912')!;
+  const { words: archived } = JSON.parse(readFileSync(new URL('../archived-words.json', import.meta.url), 'utf8')) as { words: Word[] };
+  const word = archived.find(item => item.id === 'fedc0efe30dc1912')!;
+  const sameSurface = words.filter(item => item.w === '紅葉');
+  assert.equal(sameSurface.length, 2);
+  assert.ok(sameSurface.some(item => gradeJapanese(item, 'もみじ', 'reading').correct && !gradeJapanese(item, 'こうよう', 'reading').correct));
   assert.equal(gradeJapanese(word, '紅葉').correct, true);
   assert.equal(gradeJapanese(word, 'もみじ').correct, false);
   assert.equal(gradeJapanese(word, '紅葉', 'reading').correct, false);

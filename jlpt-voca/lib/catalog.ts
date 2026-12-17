@@ -24,12 +24,14 @@ export function catalogBatchIds(map: CatalogMap, level: Level, batch: number, av
   if (!Number.isInteger(batch) || batch < 0) return [];
   const base = map.baseline[level];
   if (legacy) return base.slice(batch * size, (batch + 1) * size);
+  const originalSlots = new Set(base);
   const seen = new Set<string>();
   const deferred = new Set(map.deferred);
   const group: string[] = [];
   for (let i = 0; i < Math.min((batch + 1) * size, base.length); i++) {
     const original = base[i];
     const canonical = map.aliases[original] ?? original;
+    if (original !== canonical && originalSlots.has(canonical)) continue;
     if (!available.has(canonical) || seen.has(canonical)) continue;
     seen.add(canonical);
     if (i >= batch * size) group.push(canonical);
