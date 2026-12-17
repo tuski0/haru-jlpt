@@ -12,9 +12,6 @@
 .kanji-detail-entry dl { display: grid; grid-template-columns: minmax(3.5rem, auto) minmax(0, 1fr); gap: 2px 9px; margin: 0; font-size: .875rem; line-height: 1.45; }
 .kanji-detail-entry dt { color: #555b50; }
 .kanji-detail-entry dd { margin: 0; overflow-wrap: anywhere; }
-.kanji-detail-source { border-top: 1px solid #ebe6d8; color: #555b50; font-size: .8rem; padding-top: 8px; }
-.kanji-detail-source p { font-size: inherit; }
-.kanji-detail-source a { color: #425b46; text-decoration: underline; text-underline-offset: 2px; }
 .kanji-detail-retry button { min-height: 44px; background: #f3ecdd; border: 1px solid #c9c8b7; padding: 6px 12px; border-radius: 5px; color: #3c5142; }
 .kanji-strokes { margin-top: 8px; }
 .kanji-strokes-svg { display: block; width: min(100%, 171px); height: auto; aspect-ratio: 1; background: #f9f5ea; border: 1px solid #dfd9c8; border-radius: 6px; }

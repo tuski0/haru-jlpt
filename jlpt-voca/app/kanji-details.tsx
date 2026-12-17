@@ -124,16 +124,9 @@ export default function KanjiDetails({ text }: { text: string }) {
         setResult({ status: 'loading' });
         retry(value => value + 1);
       }}>다시 불러오기</button></div>}
-      {open && result.status === 'loaded' && <>
-        <ul>{glyphs.map(glyph => <Entry key={glyph} glyph={glyph} entry={result.data.dictionary[glyph]} diagram={result.data.diagrams[glyph]} />)}</ul>
-        <div className="kanji-detail-source">
-          <p>출처: EDRDG <a href="https://www.edrdg.org/wiki/KANJIDIC_Project.html" target="_blank" rel="noopener noreferrer">KANJIDIC2</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>. <a href="https://github.com/tuski0/haru-jlpt#데이터-출처와-조건" target="_blank" rel="noopener noreferrer">하루단어의 자료 선별·한국어 뜻 보완 안내</a>.</p>
-          <p>획순: <a href="https://kanjivg.tagaini.net/" target="_blank" rel="noopener noreferrer">KanjiVG</a>, Ulrich Apel 및 기여자 · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>. 획 경로와 번호 위치를 추출해 표시했어요.</p>
-          <a href="https://nihongokanji.com/" target="_blank" rel="noopener noreferrer">일본어 한자 공부방에서 보기</a>
-          <p>외부 사이트가 새 탭에서 열려요. 거기서 한자를 직접 검색해 주세요.</p>
-          <a href="/jlpt-kanji-sources.txt" target="_blank" rel="noopener noreferrer">데이터 출처와 변경 사항</a>
-        </div>
-      </>}
+      {open && result.status === 'loaded' && <ul>
+        {glyphs.map(glyph => <Entry key={glyph} glyph={glyph} entry={result.data.dictionary[glyph]} diagram={result.data.diagrams[glyph]} />)}
+      </ul>}
     </div>
   </div>;
 }

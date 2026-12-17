@@ -243,3 +243,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 @media (prefers-reduced-motion: reduce) {
   .app-primary, .app-secondary { transition: none; }
 }
+
+.source-footer {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  width: min(940px, calc(100% - 32px));
+  margin: 14px auto 20px;
+  color: #545062;
+  font-size: .75rem;
+  line-height: 1.65;
+  text-align: center;
+}
+.source-footer a { color: inherit; text-underline-offset: 2px; }
+body:has(.has-os-keyboard) .source-footer,
+body:has(.use-kana-pad) .source-footer { display: none; }
+@media (max-width: 680px) {
+  body:has(.rail-nav) .source-footer {
+    margin-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
