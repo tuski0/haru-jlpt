@@ -9,6 +9,7 @@ import { questionHint, wordsForLevel, type Level, type Word } from '../lib/vocab
 import RailDaily from './rail-daily';
 import { RailBrand, RailIcon } from './rail-design';
 import { RailHistory, RailLibrary } from './rail-library';
+import RailBatchQuiz, { type BatchFeedback } from './rail-batch-quiz';
 import type { DailyProgress } from '../lib/daily';
 import { gradeJapanese, type AnswerMode } from '../lib/japanese';
 import { readLocalProgress, writeLocalProgress } from '../lib/local-train';
@@ -154,7 +155,7 @@ function StudyHome({ client, session }: { client?: SupabaseClient; session?: Ses
       </header>}
       <main className={lessonFocus ? 'rail-shell lesson-mode' : 'rail-shell'}>
         {prefError && !lessonFocus && <p className="message error" role="alert">목표 급수를 브라우저에 저장하지 못했어요.</p>}
-        {tab === 'batch' && <div className="view-intro batch-intro"><button className="app-text-btn" onClick={() => changeTab('library')}>← 단어장</button><h1>30개 묶음</h1></div>}
+        {tab === 'batch' && !lessonFocus && <div className="view-intro batch-intro"><button className="app-text-btn" onClick={() => changeTab('library')}>← 단어장</button><h1>30개 묶음</h1></div>}
         <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} />
         {tab === 'library' && <footer className="rail-footer"><p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p></footer>}
       </main>
@@ -177,8 +178,8 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [revealed, setRevealed] = useState(false);
-  const [input, setInput] = useState('');
-  const [feedback, setFeedback] = useState<Grade>();
+  const [batchPaused, setBatchPaused] = useState(false);
+  const [feedback, setFeedback] = useState<BatchFeedback>();
   const mutation = useRef(false);
   const userId = session?.user.id;
   const levelWords = useMemo(() => wordsForLevel(data.words, level), [level]);
@@ -208,7 +209,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
     setError('');
     setRecord(undefined);
     setRevealed(false);
-    setInput('');
+    setBatchPaused(false);
     setFeedback(undefined);
     setLoadKey(key => key + 1);
   }
@@ -268,6 +269,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
   const canAsk = (id: string) => hints.get(id)?.eligible === true;
 
   async function startQuiz(ids: string[], batch?: number) {
+    if (quiz) { setBatchPaused(false); return; }
     const eligible = ids.filter(canAsk);
     const skipped = ids.length - eligible.length;
     const selected = batch === undefined ? eligible.slice(0, 30) : eligible;
@@ -278,12 +280,11 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
     }
     const saved = await mutate(() => ({
       ...progress,
-      phase: 'home',
       quiz: { ids: shuffle(selected), index: 0, wrong: [], round: 0, attempts: [] },
       pending: progress.pending.filter(index => index !== batch),
     }));
     if (saved) {
-      setInput('');
+      setBatchPaused(false);
       setNotice(batch !== undefined && skipped ? `뜻이 겹쳐 구분하기 어려운 ${skipped}개 단어를 보류했습니다.` : '');
     }
   }
@@ -300,19 +301,14 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
     return result;
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!quizWord || !input.trim()) return;
-
+  async function submitBatch(input: string, mode: AnswerMode) {
+    if (!quiz || !quizWord || !input.trim()) return;
     let grade: Grade;
     const saved = await mutate(async () => {
-      grade = await checkAnswer(quizWord, input);
+      grade = await checkAnswer(quizWord, input, mode);
       return applyGrade(progress, input, grade);
     });
-    if (saved) {
-      setInput('');
-      setFeedback(grade);
-    }
+    if (saved) setFeedback({ grade, word: quizWord, mode, index: quiz.index, count: quizIds.length, round: quiz.round });
   }
 
   async function classify(known: boolean) {
@@ -334,42 +330,23 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
     <>
       {error && <div className="message error" role="alert">{error}{clash && <button className="link" onClick={reloadProgress}>최신 기록 불러오기</button>}</div>}
       {notice && <div className="message" role="status">{notice}<button className="link" onClick={() => setNotice('')}>닫기</button></div>}
-      {tab === 'daily' ? <RailDaily level={level} words={levelWords} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} /> : tab === 'library' ? <RailLibrary level={level} words={levelWords} onBatch={onBatch} /> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} /> : feedback ? (
-        <section className="panel study">
-          <div className="wordarea">
-            <p>{feedback.correct ? '정답이에요!' : '다시 기억해 봐요'}</p>
-            <h2 lang="ja">{feedback.answer}</h2>
-          </div>
-          <button onClick={() => {
+      {tab === 'daily' ? <RailDaily level={level} words={levelWords} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} /> : tab === 'library' ? <RailLibrary level={level} words={levelWords} onBatch={onBatch} /> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} /> : !batchPaused && (feedback || quizWord) ? (
+        <RailBatchQuiz word={quizWord} feedback={feedback} index={quiz?.index ?? 0} count={quizIds.length} round={quiz?.round ?? 0}
+          hint={hint} busy={disabled} onFocus={onFocus} onPause={() => {
+            if (!quiz) { setFeedback(undefined); setNotice('테스트를 마쳤습니다.'); }
+            setBatchPaused(true);
+          }} onSubmit={(input, mode) => { void submitBatch(input, mode); }} onNext={() => {
             setFeedback(undefined);
             if (!quiz) setNotice('테스트를 마쳤습니다.');
-          }}>{quiz ? '다음 문항' : '테스트 마치기'}</button>
-        </section>
-      ) : quizWord ? (
-        <section className="panel study">
-          <div className="row">
-            <span className="tag">{quiz.round ? '오답 다시 풀기' : '타이핑 테스트'}</span>
-            <span className="muted">{quiz.index + 1} / {quizIds.length}</span>
-          </div>
-          <div className="wordarea">
-            <p className="muted">한국어 뜻을 보고 일본어 표기를 입력해 주세요</p>
-            <h2>{quizWord.ko}</h2>
-            {hint && <p>힌트 · {hint}</p>}
-          </div>
-          <form onSubmit={submit} onKeyDown={event => {
-            if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault();
-          }}>
-            <input autoFocus aria-label="일본어 답안" value={input} onChange={event => setInput(event.target.value)} />
-            <button disabled={disabled || !input.trim()}>정답 확인</button>
-          </form>
-        </section>
-      ) : progress.phase !== 'home' && current ? (
+          }} />
+      ) : !batchPaused && progress.phase !== 'home' && current ? (
         <section className="panel study">
           <div className="row">
             <span className="tag">{learning ? '새 단어 학습' : '모르는 단어 다시 보기'}</span>
             <span className="muted">{learning ? `${progress.position + 1} / ${batchWords.length}` : `${progress.reviewIndex + 1} / ${progress.review.length}`}</span>
           </div>
           <div className="wordarea">
+            <p className="muted">카드 학습 단계예요. 답안을 입력하지 않아요.</p>
             <h2 lang="ja">{current.w}</h2>
             {revealed && <>
               <p lang="ja" className="reading">{current.r}</p>
@@ -383,38 +360,51 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
               <button disabled={disabled} onClick={() => classify(true)}>이해했음</button>
             </div>
           ) : <button disabled={disabled} onClick={advanceReview}>다음 단어</button>}
+          <div className="batch-card-shortcuts">
+            <button type="button" className="link" disabled={disabled} onClick={() => setBatchPaused(true)}>묶음 메뉴로</button>
+            <button type="button" className="secondary" disabled={disabled || Boolean(quiz) || !learned.some(word => canAsk(word.id))}
+              onClick={() => startQuiz(learned.map(word => word.id))}>이미 학습한 단어 입력 연습</button>
+          </div>
         </section>
       ) : (
         <>
+          {quiz && <section className="panel">
+            <h2>풀던 입력 테스트</h2>
+            <p className="muted">저장한 {quiz.index + 1}번째 문항부터 이어서 풀어요.</p>
+            <button className="app-primary" disabled={disabled} onClick={() => setBatchPaused(false)}>이어서 입력 테스트 <RailIcon name="arrow" /></button>
+          </section>}
           <div className="stats">
             <div><span>학습한 단어</span><strong>{learned.length}<small>개</small></strong></div>
             <div><span>다시 볼 단어</span><strong>{difficult.length}<small>개</small></strong></div>
             <div><span>다음 학습</span><strong>{batchWords.length ? progress.batch + 1 : '완료'}{batchWords.length > 0 && <small>번째 묶음</small>}</strong></div>
           </div>
           <section className="panel">
-            <h2>새 단어 학습</h2>
-            <p className="muted">원본 순서대로 한 번에 30개씩 살펴봅니다.</p>
-            <button disabled={disabled || !batchWords.length} onClick={() => mutate(() => ({ ...progress, phase: 'learn' }))}>
-              {batchWords.length ? '학습 시작' : '모든 단어 학습 완료'}
+            <h2>새 단어 카드 학습</h2>
+            <p className="muted">읽기와 뜻을 카드로 익혀요. 답을 입력하는 연습은 아래 테스트에서 할 수 있어요.</p>
+            <button disabled={disabled || Boolean(quiz) || (!batchWords.length && progress.phase === 'home')} onClick={() => {
+              if (progress.phase !== 'home') setBatchPaused(false);
+              else void mutate(() => ({ ...progress, phase: 'learn' })).then(saved => { if (saved) setBatchPaused(false); });
+            }}>
+              {progress.phase !== 'home' ? '이어서 카드 학습' : batchWords.length ? '카드 학습 시작' : '모든 단어 학습 완료'}
             </button>
           </section>
           <section className="panel">
-            <h2>복습하기</h2>
-            <p className="muted">학습한 단어를 일본어 타이핑으로 확인하세요.</p>
+            <h2>학습한 단어 입력 연습</h2>
+            <p className="muted">한국어 뜻을 보고 단어의 읽기를 입력해요. 영문으로 입력하면 가나로 바뀌어요.</p>
             <div className="actions">
-              <button disabled={disabled || !difficult.some(word => canAsk(word.id))} onClick={() => startQuiz(difficult.map(word => word.id))}>어려운 단어 복습</button>
-              <button className="secondary" disabled={disabled || !learned.some(word => canAsk(word.id))} onClick={() => startQuiz(shuffle(learned.map(word => word.id)))}>학습한 단어 복습</button>
+              <button disabled={disabled || Boolean(quiz) || !difficult.some(word => canAsk(word.id))} onClick={() => startQuiz(difficult.map(word => word.id))}>어려운 단어 복습</button>
+              <button className="secondary" disabled={disabled || Boolean(quiz) || !learned.some(word => canAsk(word.id))} onClick={() => startQuiz(shuffle(learned.map(word => word.id)))}>학습한 단어 복습</button>
             </div>
           </section>
           <section className="panel">
             <h2>학습한 묶음 테스트</h2>
             {progress.pending.length ? <div className="batchlist">
               {progress.pending.map(batch => (
-                <button className="secondary" disabled={disabled} key={batch} onClick={() => startQuiz(
+                <button className="secondary" disabled={disabled || Boolean(quiz)} key={batch} onClick={() => startQuiz(
                   levelWords.slice(batch * 30, (batch + 1) * 30).map(word => word.id), batch,
                 )}>{batch + 1}번째 묶음 테스트</button>
               ))}
-            </div> : <p className="muted">학습을 마친 묶음이 여기에 표시됩니다.</p>}
+            </div> : <p className="muted">카드 학습을 마친 묶음은 여기서 입력 테스트를 할 수 있어요.</p>}
           </section>
         </>
       )}

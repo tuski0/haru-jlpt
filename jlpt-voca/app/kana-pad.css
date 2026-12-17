@@ -66,3 +66,9 @@
   .lesson-screen.has-os-keyboard .kana-preview { padding-block: 2px; }
   .lesson-screen.has-os-keyboard .kana-preview output { font-size: 16px; }
 }
+
+.batch-card-shortcuts {
+  display: flex; gap: 8px 14px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding-top: 17px; margin-top: 16px; border-top: 1px solid var(--line);
+}
+.batch-card-shortcuts button { min-height: 44px; }

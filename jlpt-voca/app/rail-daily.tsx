@@ -1,13 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { advanceDailyNew, beginDaily, dailyPlan, gradeDaily, localDay, type DailyAnswer, type DailyProgress } from '../lib/daily';
 import { questionHint, type Word } from '../lib/vocabulary';
 import type { Grade } from '../lib/progress';
 import { Meter, RailIcon } from './rail-design';
-import { editKana, expectedAnswer, previewReading, readingOptions, type AnswerMode, type KanaEdit } from '../lib/japanese';
-import KanaPad from './kana-pad';
+import { expectedAnswer, type AnswerMode } from '../lib/japanese';
+import { QuizAnswerForm, QuizModePicker, useJapaneseQuizInput } from './japanese-quiz-input';
 import KanjiDetails from './kanji-details';
-import { useQuizKeyboard } from './use-quiz-keyboard';
-import './kana-pad.css';
 
 type DailyProps = {
   level: string;
@@ -42,13 +40,6 @@ export default function RailDaily({ level, words, progress, busy, canReview, mut
   const [open, setOpen] = useState(false);
   const [showMisses, setShowMisses] = useState(false);
   const [revealed, setRevealed] = useState(false);
-  const [input, setInput] = useState('');
-  const [mode, setMode] = useState<AnswerMode>('reading');
-  const composing = useRef(false);
-  const [isComposing, setIsComposing] = useState(false);
-  const [kanaOpen, setKanaOpen] = useState(false);
-  const answerField = useRef<HTMLInputElement>(null);
-  const caret = useRef({ start: 0, end: 0 });
   const [feedback, setFeedback] = useState<DailyAnswer>();
   const day = localDay();
   const active = progress.daily?.session;
@@ -58,16 +49,8 @@ export default function RailDaily({ level, words, progress, busy, canReview, mut
   const done = plan.newIndex + plan.reviewIndex;
   const newWord = active && wordsById.get(active.newIds[active.newIndex]);
   const quiz = active && !newWord && wordsById.get(feedback?.id ?? active.reviewIds[active.reviewIndex]);
-  const readingAvailable = Boolean(quiz && readingOptions(quiz).length);
-  const quizMode = readingAvailable ? mode : 'spelling';
-  const draft = quizMode === 'reading' ? previewReading(input) : undefined;
-  const readyToCheck = !isComposing && Boolean(input.trim()) && (draft?.complete ?? true);
-  const showKana = Boolean(open && quiz && !feedback && quizMode === 'reading' && kanaOpen);
-  const keyboardViewport = useQuizKeyboard(Boolean(open && quiz && !feedback && !showKana), answerField);
-  const keyboardStyle = keyboardViewport ? {
-    '--rail-visible-height': `${keyboardViewport.height}px`,
-    '--rail-visual-gap': `${keyboardViewport.gap}px`,
-  } as CSSProperties : undefined;
+  const answerInput = useJapaneseQuizInput(quiz, Boolean(open && quiz && !feedback), busy);
+  const quizMode = answerInput.mode;
   const revisit = Boolean(plan.finished && total);
   const oldSession = plan.day < day && !plan.finished;
   const openSession = !!active && !active.finished;
@@ -98,10 +81,7 @@ export default function RailDaily({ level, words, progress, busy, canReview, mut
     if (busy || !total) return;
     if (plan === active || await mutate(() => beginDaily(progress, words, day, canReview))) {
       setFeedback(undefined);
-      setInput('');
-      composing.current = false;
-      setIsComposing(false);
-      caret.current = { start: 0, end: 0 };
+      answerInput.reset();
       setRevealed(false);
       setOpen(true);
       onFocus(true);
@@ -114,41 +94,9 @@ export default function RailDaily({ level, words, progress, busy, canReview, mut
     if (await mutate(() => advanceDailyNew(progress, localDay(), mark))) setRevealed(false);
   }
 
-  function chooseAnswerMode(next: AnswerMode) {
-    if (mode === next || busy) return;
-    answerField.current?.blur();
-    setMode(next);
-    setKanaOpen(false);
-    composing.current = false;
-    setIsComposing(false);
-    setInput('');
-    caret.current = { start: 0, end: 0 };
-  }
-
-  function toggleKana() {
-    if (busy) return;
-    answerField.current?.blur();
-    setKanaOpen(!kanaOpen);
-  }
-
-  function updateCaret(field: HTMLInputElement) {
-    caret.current = { start: field.selectionStart ?? field.value.length, end: field.selectionEnd ?? field.value.length };
-  }
-
-  function tapKana(operation: KanaEdit) {
-    const { start, end } = caret.current;
-    const next = editKana(input, start, end, operation);
-    setInput(next.text);
-    caret.current = { start: next.caret, end: next.caret };
-    requestAnimationFrame(() => {
-      const field = answerField.current;
-      if (field && field.value === next.text) field.setSelectionRange(next.caret, next.caret);
-    });
-  }
-
   async function grade(skip = false) {
-    if (!quiz || composing.current || (!skip && !readyToCheck) || feedback || busy) return;
-    const submitted = skip ? '' : input.trim();
+    if (!quiz || answerInput.composing.current || (!skip && !answerInput.ready) || feedback || busy) return;
+    const submitted = skip ? '' : answerInput.input.trim();
     let answer: DailyAnswer | undefined;
     if (await mutate(async () => {
       const result = skip ? { correct: false, answer: expectedAnswer(quiz, quizMode) } : await checkAnswer(quiz, submitted, quizMode);
@@ -158,14 +106,8 @@ export default function RailDaily({ level, words, progress, busy, canReview, mut
       return next;
     })) {
       setFeedback(answer);
-      setInput('');
-      caret.current = { start: 0, end: 0 };
+      answerInput.reset();
     }
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void grade();
   }
 
   if (!open || !active) {
@@ -232,8 +174,8 @@ export default function RailDaily({ level, words, progress, busy, canReview, mut
   </section>;
 
   return <section className={[
-    'lesson-screen', quiz && 'quiz-screen', showKana && 'use-kana-pad', keyboardViewport && 'has-os-keyboard',
-  ].filter(Boolean).join(' ')} style={keyboardStyle} aria-label="일일 학습">
+    'lesson-screen', quiz && 'quiz-screen', answerInput.classNames,
+  ].filter(Boolean).join(' ')} style={answerInput.style} aria-label="일일 학습">
     <div className="lesson-top">
       <button className="lesson-close" disabled={busy} aria-label="학습을 잠시 멈추고 홈으로 돌아가기" onClick={leave}><RailIcon name="close" /></button>
       <Meter value={index} total={count} />
@@ -242,10 +184,7 @@ export default function RailDaily({ level, words, progress, busy, canReview, mut
     <div className="lesson-content">
       <div className="quiz-meta">
         <div className={quiz ? 'lesson-type is-quiz' : 'lesson-type'}><RailIcon name={quiz ? 'quiz' : 'card'} /> {quiz ? '복습 퀴즈' : '새 단어 카드'}</div>
-        {quiz && !feedback && <div className="quiz-modes" role="group" aria-label="복습 채점 방식">
-          <button type="button" disabled={busy || !readingAvailable} aria-pressed={quizMode === 'reading'} onClick={() => chooseAnswerMode('reading')}>읽기</button>
-          <button type="button" disabled={busy} aria-label="표기 · 한자 포함" aria-pressed={quizMode === 'spelling'} onClick={() => chooseAnswerMode('spelling')}>표기</button>
-        </div>}
+        {quiz && !feedback && <QuizModePicker answer={answerInput} />}
       </div>
       {newWord ? <div className="lesson-prompt">
         <h1 lang="ja" className={wordClass}>{newWord.w}</h1>
@@ -276,37 +215,7 @@ export default function RailDaily({ level, words, progress, busy, canReview, mut
           {daysUntilReview > 0 && <span className="next-review">{daysUntilReview === 1 ? '내일 다시 복습' : `${daysUntilReview}일 뒤 복습`}</span>}
         </div>
         <div className="lesson-actions"><button className="app-primary" onClick={() => setFeedback(undefined)}>{active.finished ? '학습 결과 보기' : '다음 문제'} <RailIcon name="arrow" /></button></div>
-      </> : <form id="rail-quiz-form" className="lesson-answer" onSubmit={submit} onKeyDown={event => {
-        if (event.key === 'Enter' && (composing.current || event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault();
-      }}>
-        <div className="answer-input-head">
-          <label htmlFor="rail-answer">{quizMode === 'reading' ? '일본어 읽기 답안' : '일본어 답안'}</label>
-          {quizMode === 'reading' && <button type="button" disabled={busy} aria-expanded={showKana} onClick={toggleKana}>{showKana ? '기기 키보드 쓰기' : '앱 키보드 열기'}</button>}
-        </div>
-        <input ref={answerField} id="rail-answer" lang={quizMode === 'reading' && !showKana ? 'en' : 'ja'} maxLength={200}
-          placeholder={quizMode === 'reading' ? '영문 또는 가나 입력' : '일본어 표기 입력'}
-          inputMode={showKana ? 'none' : 'text'} readOnly={showKana} value={input}
-          onCompositionStart={() => { composing.current = true; setIsComposing(true); }}
-          onCompositionEnd={event => {
-            composing.current = false;
-            setIsComposing(false);
-            setInput(event.currentTarget.value);
-            updateCaret(event.currentTarget);
-          }}
-          onChange={event => { setInput(event.target.value); updateCaret(event.target); }}
-          onSelect={event => updateCaret(event.currentTarget)}
-          autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-        {draft && input.trim() && !isComposing && <div className={draft.complete ? 'kana-preview' : 'kana-preview unfinished'}>
-          <span>가나 미리보기</span><output htmlFor="rail-answer" lang="ja">{draft.kana}</output>
-          {!draft.complete && <small>아직 바뀌지 않은 글자가 있어요.</small>}
-        </div>}
-        {showKana && <KanaPad disabled={busy} onKey={tapKana} />}
-        {quizMode === 'spelling' && <p className="native-key-hint">한자 표기는 기기 일본어 키보드를 써요.</p>}
-        <div className="lesson-actions">
-          <button className="app-secondary" type="button" disabled={busy || isComposing} onClick={() => grade(true)}>모르겠어요</button>
-          <button className="app-primary" form="rail-quiz-form" type="submit" disabled={busy || !readyToCheck}>정답 확인 <RailIcon name="arrow" /></button>
-        </div>
-      </form> : <div className="lesson-actions"><button className="app-primary" onClick={leave}>학습으로 돌아가기</button></div>}
+      </> : <QuizAnswerForm answer={answerInput} onGrade={() => { void grade(); }} onSkip={() => { void grade(true); }} /> : <div className="lesson-actions"><button className="app-primary" onClick={leave}>학습으로 돌아가기</button></div>}
     </div>
   </section>;
 }

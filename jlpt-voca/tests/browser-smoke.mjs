@@ -301,7 +301,91 @@ try {
   assert.equal(recorded.session.answers[2].mode, 'spelling');
   assert.equal(recorded.mastered, 0);
   assert.equal(recorded.legacy, 'legacy-test-record');
-  console.log('Chromium production smoke passed: 320/390/430/1280/1440 layouts; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling and optional kana pad; simulated native viewport; numbered/animated kanji; legacy and 30-card flows.');
+  // Emulate a saved 30-card quiz authored by the old strict-spelling app.
+  const dataset = JSON.parse(await readFile(join(workdir, 'jlpt-words.json'), 'utf8')).words;
+  const oldIds = ['ああ', '会う', '青'].map(text => dataset.find(w => w.w === text && w.levels.includes('N5')).id);
+  const oldAttempt = { id: oldIds[0], input: 'ああ', round: 0, correct: true, answer: 'ああ' };
+  const readSaved = () => evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N5')).state");
+  const dailyBeforeBatch = (await readSaved()).daily;
+  await evaluate(`(() => {
+    const key = 'haru-jlpt-train-local-v1:N5';
+    const prior = JSON.parse(localStorage.getItem(key));
+    const ids = ${JSON.stringify(oldIds)};
+    prior.state.learned = Object.fromEntries(ids.map(id => [id, true]));
+    prior.state.quiz = { ids, index: 1, wrong: [], round: 0, attempts: [${JSON.stringify(oldAttempt)}] };
+    localStorage.setItem(key, JSON.stringify(prior));
+  })()`);
+  const enterBatch = async () => { await click('단어장'); await click('30개 묶음 학습'); };
+  await call('Page.reload');
+  await body('오늘의 학습');
+  await enterBatch();
+  await body('30개 묶음 입력 테스트');
+  await body('만나다');
+  assert.deepEqual((await readSaved()).quiz.attempts, [oldAttempt]);
+  assert.equal(await evaluate("document.querySelector('.batch-quiz .quiz-modes button[aria-pressed=true]').innerText"), '읽기');
+  await verifyResponsiveAction('.batch-quiz .lesson-answer .app-primary');
+  await evaluate("document.querySelector('#rail-answer').focus()");
+  await evaluate(`(() => {
+    const fake = Object.assign(new EventTarget(), { height: 505, offsetTop: 0, scale: 1 });
+    Object.defineProperty(window, 'visualViewport', { value: fake, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    fake.dispatchEvent(new Event('resize'));
+  })()`);
+  await hardwareKey('a'); await hardwareKey('u');
+  await readValue('au');
+  await seesKana('あう');
+  await until('30-card confirm moved below the simulated native keyboard', () => evaluate(
+    "document.querySelector('.batch-quiz.has-os-keyboard') !== null && document.querySelector('button[form=rail-quiz-form]').getBoundingClientRect().bottom <= 505"
+  ));
+  await evaluate(`document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'));`);
+  await until('30-card focus layout did not reset after blur', () => evaluate("document.querySelector('.batch-quiz.has-os-keyboard') === null"));
+  await click('정답 확인');
+  await body('정답이에요!');
+  const resumedBatch = (await readSaved()).quiz;
+  assert.equal(resumedBatch.index, 2);
+  assert.deepEqual(resumedBatch.attempts[0], oldAttempt);
+  assert.deepEqual(resumedBatch.attempts[1], { id: oldIds[1], input: 'au', round: 0, correct: true, answer: 'あう' });
+
+  await call('Page.reload');
+  await body('오늘의 학습'); await enterBatch();
+  await body('파랑, 파란색');
+  await evaluate("document.querySelector('.batch-quiz .lesson-close').click()");
+  await body('풀던 입력 테스트');
+  await click('이어서 입력 테스트');
+  await body('파랑, 파란색');
+  await click('표기');
+  assert.equal(await evaluate("document.querySelector('.batch-quiz .quiz-modes button[aria-pressed=true]').innerText"), '표기');
+  await typeText('rail-answer', '青');
+  assert.equal(await evaluate("document.querySelector('.kana-preview')"), null);
+  await click('정답 확인');
+  await body('정답이에요!');
+  await click('테스트 마치기');
+  assert.equal((await readSaved()).quiz, null);
+
+  // A newly started input test must not replace an unfinished card-learning phase.
+  await click('카드 학습 시작');
+  await body('카드 학습 단계예요');
+  assert.equal(await evaluate("document.querySelector('#rail-answer')"), null);
+  await click('이미 학습한 단어 입력 연습');
+  await body('30개 묶음 입력 테스트');
+  assert.equal(await evaluate("document.querySelector('.batch-quiz .quiz-modes button[aria-pressed=true]').innerText"), '읽기');
+  assert.equal((await readSaved()).quiz.index, 0);
+  assert.equal((await readSaved()).phase, 'learn');
+  const inputs = Object.fromEntries(oldIds.map((id, i) => [id, ['aa', 'au', 'ao'][i]]));
+  for (let i = 0; i < oldIds.length; i++) {
+    const fresh = (await readSaved()).quiz;
+    const id = fresh.ids[fresh.index];
+    await typeText('rail-answer', inputs[id]);
+    await click('정답 확인');
+    await body('정답이에요!');
+    await click(i === oldIds.length - 1 ? '테스트 마치기' : '다음 문항');
+  }
+  await body('카드 학습 단계예요');
+  const stateAfterBatch = await readSaved();
+  assert.equal(stateAfterBatch.phase, 'learn');
+  assert.equal(stateAfterBatch.position, 0);
+  assert.deepEqual(stateAfterBatch.daily, dailyBeforeBatch);
+  console.log('Chromium production smoke passed: 320/390/430/1280/1440 layouts; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling and optional kana pad; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued and fresh reading test preserves card and daily progress.');
 } finally {
   ws?.close();
   browser.kill();
