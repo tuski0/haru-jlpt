@@ -7,10 +7,17 @@ import { activeQuizIds, applyGrade, classifyWord, emptyProgress, type Grade } fr
 import { isCorrectAnswer, questionHint, wordsForLevel, type Level, type Word } from '../lib/vocabulary';
 
 import RailDaily from './rail-daily';
-import { legacyUrl, RailBrand, RailIcon } from './rail-design';
+import { RailBrand, RailIcon } from './rail-design';
+import { RailHistory, RailLibrary } from './rail-library';
 import type { DailyProgress } from '../lib/daily';
 import { readLocalProgress, writeLocalProgress } from '../lib/local-train';
 
+type Tab = 'daily' | 'library' | 'history' | 'batch';
+const tabs = [
+  { id: 'daily', label: '학습', icon: 'home' },
+  { id: 'library', label: '단어장', icon: 'book' },
+  { id: 'history', label: '기록', icon: 'history' },
+] as const;
 const levels: Level[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
 const wordsById = new Map(data.words.map(word => [word.id, word]));
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -96,7 +103,8 @@ function SignIn({ client }: { client: SupabaseClient }) {
 function StudyHome({ client, session }: { client?: SupabaseClient; session?: Session }) {
   const [level, setLevel] = useState<Level>('N5');
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<'daily' | 'batch'>('daily');
+  const [tab, setTab] = useState<Tab>('daily');
+  const [lessonFocus, setLessonFocus] = useState(false);
   const [prefError, setPrefError] = useState(false);
   const prefKey = `haru-jlpt-train-level-v1:${session?.user.id ?? 'local'}`;
 
@@ -106,6 +114,11 @@ function StudyHome({ client, session }: { client?: SupabaseClient; session?: Ses
       if (levels.includes(stored)) setLevel(stored);
     } catch { /* Study storage reports browser failures separately. */ }
   }, [prefKey]);
+
+  function changeTab(next: Tab) {
+    setTab(next);
+    window.scrollTo(0, 0);
+  }
 
   function choose(next: Level) {
     setLevel(next);
@@ -119,16 +132,17 @@ function StudyHome({ client, session }: { client?: SupabaseClient; session?: Ses
 
   return (
     <>
-      <header className="rail-header">
+      {!lessonFocus && <header className="rail-header">
         <div className="rail-header-in">
           <RailBrand />
-          <nav className="rail-nav" aria-label="학습 메뉴">
-            <button type="button" aria-current={tab === 'daily' ? 'page' : undefined} disabled={busy} onClick={() => setTab('daily')}><RailIcon name="train" /> <span>오늘의 열차</span></button>
-            <button type="button" aria-current={tab === 'batch' ? 'page' : undefined} disabled={busy} onClick={() => setTab('batch')}><RailIcon name="layers" /> <span>30개 묶음</span></button>
-            <a href={legacyUrl} target="_blank" rel="noopener noreferrer"><RailIcon name="book" /> <span>기존 단어장</span></a>
+          <nav className="rail-nav" aria-label="앱 메뉴">
+            {tabs.map(item => <button key={item.id} type="button"
+              aria-current={(tab === item.id || tab === 'batch' && item.id === 'library') ? 'page' : undefined}
+              disabled={busy} onClick={() => changeTab(item.id)}><RailIcon name={item.icon} /><span>{item.label}</span></button>)}
           </nav>
           <div className="rail-tools">
-            <label className="rail-level"><span>목표 급수</span>
+            {!client && <span className="mode-badge" title="이 브라우저에만 학습 기록을 저장해요.">로컬 모드</span>}
+            <label className="rail-level">
               <select aria-label="목표 급수" disabled={busy} value={level} onChange={event => choose(event.target.value as Level)}>
                 {levels.map(item => <option key={item}>{item}</option>)}
               </select>
@@ -136,24 +150,23 @@ function StudyHome({ client, session }: { client?: SupabaseClient; session?: Ses
             {client && <button className="rail-logout" title="로그아웃" aria-label="로그아웃" disabled={busy} onClick={() => client.auth.signOut()}><RailIcon name="leave" /></button>}
           </div>
         </div>
-      </header>
-      <main className="shell rail-shell">
-        {!client && <p className="rail-local"><span>로컬 모드</span> 기록은 이 브라우저에만 저장돼요.</p>}
-        {prefError && <p className="message error" role="alert">목표 급수를 브라우저에 저장하지 못했어요.</p>}
-        <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} />
-        <footer className="rail-footer">
-          <p><a href={legacyUrl} target="_blank" rel="noopener noreferrer">기존 50·100개 세트, 검색·AI 분석, 설정·백업 <RailIcon name="external" /></a></p>
-          <p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p>
-        </footer>
+      </header>}
+      <main className={lessonFocus ? 'rail-shell lesson-mode' : 'rail-shell'}>
+        {prefError && !lessonFocus && <p className="message error" role="alert">목표 급수를 브라우저에 저장하지 못했어요.</p>}
+        {tab === 'batch' && <div className="view-intro batch-intro"><button className="app-text-btn" onClick={() => changeTab('library')}>← 단어장</button><h1>30개 묶음</h1></div>}
+        <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} />
+        {tab === 'library' && <footer className="rail-footer"><p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p></footer>}
       </main>
     </>
   );
 }
 
-function Study({ client, session, level, tab, onBusyChange }: {
+function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: {
   client?: SupabaseClient;
   session?: Session;
-  tab: 'daily' | 'batch';
+  tab: Tab;
+  onFocus: (active: boolean) => void;
+  onBatch: () => void;
   level: Level;
   onBusyChange: (busy: boolean) => void;
 }) {
@@ -320,7 +333,7 @@ function Study({ client, session, level, tab, onBusyChange }: {
     <>
       {error && <div className="message error" role="alert">{error}{clash && <button className="link" onClick={reloadProgress}>최신 기록 불러오기</button>}</div>}
       {notice && <div className="message" role="status">{notice}<button className="link" onClick={() => setNotice('')}>닫기</button></div>}
-      {tab === 'daily' ? <RailDaily level={level} words={levelWords} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} /> : feedback ? (
+      {tab === 'daily' ? <RailDaily level={level} words={levelWords} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} /> : tab === 'library' ? <RailLibrary level={level} words={levelWords} onBatch={onBatch} /> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} /> : feedback ? (
         <section className="panel study">
           <div className="wordarea">
             <p>{feedback.correct ? '정답이에요!' : '다시 기억해 봐요'}</p>

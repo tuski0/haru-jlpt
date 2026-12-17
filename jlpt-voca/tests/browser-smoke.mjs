@@ -67,7 +67,7 @@ try {
     const button = [...document.querySelectorAll('button')].find(node => !node.disabled && node.innerText.trim().startsWith(${JSON.stringify(text)}));
     if (!button) return false; button.click(); return true;
   })()`));
-  const lessonCount = text => until(`Expected study progress ${text}`, () => evaluate(`document.querySelector('.rail-lesson-head strong')?.innerText === ${JSON.stringify(text)}`));
+  const lessonCount = text => until(`Expected study progress ${text}`, () => evaluate(`document.querySelector('.lesson-top strong')?.innerText === ${JSON.stringify(text)}`));
   const level = target => evaluate(`(() => {
     const select = document.querySelector('select[aria-label="목표 급수"]');
     select.value = ${JSON.stringify(target)}; select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -77,13 +77,40 @@ try {
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await call('Page.navigate', { url });
   await body('로컬 모드');
-  await body('오늘의 단어 열차');
-  assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
-  await until('Train hero failed to load', () => evaluate('document.querySelector(".station-art")?.naturalWidth > 0'));
+  await body('오늘의 학습');
+  const viewports = [[320, 640], [390, 844], [430, 932], [1280, 800], [1440, 900]];
+  const changeViewport = (width, height) => call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  async function verifyResponsiveAction(selector) {
+    for (const [width, height] of viewports) {
+      await changeViewport(width, height);
+      await until(`Unreachable primary action at ${width}×${height}: ${selector}`, () => evaluate(`(() => {
+        const button = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();
+        return innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth &&
+          !!button && button.left >= 0 && button.right <= innerWidth && button.bottom <= innerHeight && button.height >= 44;
+      })()`));
+    }
+    await changeViewport(390, 844);
+  }
+  await verifyResponsiveAction('.mission-card .app-primary');
+  await click('단어장');
+  await body('단어 검색');
   assert.equal(await evaluate("document.querySelector('a[href=\"https://tuski0.github.io/haru-jlpt/\"]') !== null"), true);
+  await evaluate(`(() => {
+    const input = document.getElementById('rail-word-search');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'파란색');
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  })()`);
+  await body('검색 결과');
+  assert.equal(await evaluate("document.querySelector('.shelf-row [lang=ja]')?.innerText"), '青');
+  await click('기록');
+  await body('아직 마친 학습이 없어요');
+  await click('학습');
   await evaluate("localStorage.setItem('haru-jlpt-v1', 'legacy-test-record')");
   await click('학습 시작');
   await lessonCount('1 / 10');
+  await verifyResponsiveAction('.lesson-actions .app-primary');
+  assert.equal(await evaluate("document.querySelector('.rail-nav')"), null);
+  assert.equal(await evaluate("document.querySelectorAll('.lesson-actions button').length"), 1);
   await click('읽기·뜻 보기');
   await body('아, 오');
   await click('다시 볼래요');
@@ -96,17 +123,22 @@ try {
     await click('읽기·뜻 보기');
     await click(i === 9 ? '학습 마치기' : '다음 단어');
   }
-  await body('오늘의 열차 도착!');
+  await body('한 역 더 도착!');
   await body('복습 없음');
-  await click('역으로 돌아가기');
+  assert.equal(await evaluate("document.querySelector('.rail-nav')"), null);
+  await click('학습으로 돌아가기');
+  await body('오늘 학습 완료!');
+  await click('기록');
+  await body('새 단어 10개');
   await level('N4');
-  await body('N4 여행 기록');
+  await body('N4 누적 학습');
+  await click('단어장');
   await click('30개 묶음');
   await body('학습한 묶음 테스트');
   await call('Page.reload');
-  await body('N4 여행 기록');
+  await until('Selected grade was not restored', () => evaluate("document.querySelector('select[aria-label=\"목표 급수\"]')?.value === 'N4'"));
   await level('N5');
-  await body('N5 여행 기록');
+  await body('오늘 학습 완료!');
 
   await call('Page.addScriptToEvaluateOnNewDocument', { source: `
     (() => {
@@ -124,7 +156,7 @@ try {
 
   ` });
   await call('Page.reload');
-  await body('오늘의 단어 열차');
+  await body('오늘의 학습');
   await click('학습 시작');
   await body('새 단어');
   for (let i = 0; i < 10; i++) {
@@ -132,6 +164,7 @@ try {
     await click(i === 9 ? '복습 시작' : '다음 단어');
   }
   await body('일본어 답안');
+  await verifyResponsiveAction('.lesson-answer .app-primary');
   assert.equal(await evaluate('document.querySelector("button[form=rail-quiz-form]").disabled'), true);
   await evaluate(`(() => {
     const input = document.getElementById('rail-answer');
@@ -140,9 +173,11 @@ try {
   })()`);
   await click('정답 확인');
   await body('정답이에요!');
+  await body('3일 뒤 복습');
   await click('다음 문제');
   await click('모르겠어요');
   await body('다음 복습 때 다시 볼게요.');
+  await body('내일 다시 복습');
   const recorded = await evaluate(`(() => {
     const data = JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N5'));
     return {
@@ -155,7 +190,7 @@ try {
   assert.equal(recorded.session.answers[1].correct, false);
   assert.equal(recorded.mastered, 0);
   assert.equal(recorded.legacy, 'legacy-test-record');
-  console.log('Chromium production smoke passed: mobile layout; train art; start and reload/resume; completion; level + batch navigation; next-day review; typed answer + skip; mastery and legacy data isolation.');
+  console.log('Chromium production smoke passed: 320/390/430/1280/1440 layouts; search and real records; full focus mode; reload/resume; completion; next-day feedback and skip; legacy and 30-card flows.');
 } finally {
   ws?.close();
   browser.kill();

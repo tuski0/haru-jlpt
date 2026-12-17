@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
-
 export const legacyUrl = 'https://tuski0.github.io/haru-jlpt/';
 
 const icons: Record<string, string> = {
+  home: 'M3 10l9-7 9 7v11h-6v-7H9v7H3Z',
+  history: 'M3 20H21M5 16v-5m7 5V5m7 11V8',
   train: 'M5 4h14v13H5zM8 17l-2 4m10-4 2 4M5 11h14M8 14h.01M16 14h.01',
   flag: 'M6 22V3c6-4 8 4 14 0v10c-6 4-8-4-14 0',
   arrow: 'M3 12h17m-7-7 7 7-7 7',
@@ -21,16 +21,6 @@ export function RailIcon({ name }: { name: keyof typeof icons }) {
 }
 export function RailBrand() {
   return <span className="rail-brand"><span className="rail-brand-icon"><RailIcon name="train" /></span>하루단어 <small>JLPT</small></span>;
-}
-export function StationHero({ level, title, children }: { level: string; title: string; children: ReactNode }) {
-  return <section className="station-hero">
-    <img className="station-art" src="/train/station.svg" role="presentation" alt="" width={670} height={360} />
-    <div className="station-content">
-      <div className="station-line"><span><RailIcon name="flag" /> {level}</span><b>하루 한 역 · JLPT 단어 여행</b></div>
-      <h1>{title}</h1>
-      {children}
-    </div>
-  </section>;
 }
 export function Meter({ value, total }: { value: number; total: number }) {
   return <div className="rail-meter" role="progressbar" aria-label="학습 진행" aria-valuenow={value} aria-valuemin={0} aria-valuemax={Math.max(1,total)}>
