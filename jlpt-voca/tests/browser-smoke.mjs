@@ -58,7 +58,7 @@ try {
     });
   }
   async function evaluate(expression) {
-    const result = await call('Runtime.evaluate', { expression, returnByValue: true });
+    const result = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? 'Browser evaluation failed.');
     return result.result.value;
   }
@@ -122,6 +122,27 @@ try {
   await call('Page.navigate', { url });
   await body('로컬 모드');
   await body('오늘의 학습');
+  const manifest = await evaluate(`(async () => {
+    const link = document.querySelector('link[rel="manifest"]');
+    if (!link) return null;
+    return (await fetch(link.href)).json();
+  })()`);
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.start_url, '/');
+  assert.equal(manifest.scope, '/');
+  assert.ok(manifest.icons.some(icon => icon.purpose === 'maskable'));
+  for (const icon of manifest.icons) {
+    const size = await evaluate(`(async () => {
+      const img = new Image();
+      img.src = ${JSON.stringify(icon.src)};
+      await img.decode();
+      return img.naturalWidth + 'x' + img.naturalHeight;
+    })()`);
+    assert.equal(size, icon.sizes);
+  }
+  await until('The service worker did not control the site', () => evaluate("!!navigator.serviceWorker.controller"));
+  const installability = await call('Page.getInstallabilityErrors');
+  assert.deepEqual(installability.installabilityErrors, []);
   const viewports = [[320, 640], [390, 844], [430, 932], [1280, 800], [1440, 900]];
   const changeViewport = (width, height) => call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
   async function verifyResponsiveAction(selector) {
@@ -140,11 +161,11 @@ try {
   await body('출제 범위');
   await verifyResponsiveAction('.test-setup .app-primary');
   await settings(true);
-  await body('일본어 입력');
+  await body('학습 설정');
   assert.equal(await evaluate("document.querySelector('dialog').open"), true);
   await evaluate("document.querySelectorAll('dialog input')[0].click(); document.querySelectorAll('dialog input')[1].click()");
-  await settings(false);
   await click('50문항');
+  await settings(false);
   await click('테스트 시작 · 50문항');
   await body('N5 타이핑 테스트');
   await lessonCount('1 / 50');
@@ -200,7 +221,9 @@ try {
   assert.equal(await evaluate(`performance.getEntriesByType('resource').some(entry => entry.name.endsWith('/jlpt-kanji-strokes.json'))`), false);
   assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
   await click('학습');
+  await settings(true);
   await click('50개');
+  await settings(false);
   await body('0/50');
   await click('학습 시작');
   await lessonCount('1 / 50');
@@ -209,9 +232,16 @@ try {
   await lessonCount('2 / 50');
   await evaluate("document.querySelector('.lesson-close').click()");
   await body('이어서 학습');
-  assert.equal(await evaluate("document.querySelectorAll('.daily-size button').length"), 0);
-  await level('N5');
+  assert.equal(await evaluate("document.querySelectorAll('.mission-card .choice-grid button').length"), 0);
+  await settings(true);
   await click('10개');
+  await click('10문항');
+  await settings(false);
+  await click('이어서 학습');
+  await lessonCount('2 / 50');
+  await evaluate("document.querySelector('.lesson-close').click()");
+  await level('N5');
+
 
   await click('기록');
   await body('아직 마친 학습이 없어요');
@@ -501,7 +531,7 @@ try {
   const pendingN4 = await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N4')).state.daily.session");
   assert.deepEqual(pendingN4.reviewIds, []);
   assert.ok(pendingN4.newIds.every(id => !savedN4.learned[id]));
-  console.log('Chromium production smoke passed: 320/390/430/1280/1440 layouts; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling, configured kana pad and auto-conversion, 50-question and 50-card sessions; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued; second tests only for first-pass misses, hidden schedules, no repeated retries, 30-card completion and daily integration.');
+  console.log('Chromium production smoke passed: installable standalone manifest and icons; 320/390/430/1280/1440 layouts; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling, configured kana pad and auto-conversion, 50-question and 50-card sessions; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued; second tests only for first-pass misses, hidden schedules, no repeated retries, 30-card completion and daily integration.');
 } finally {
   ws?.close();
   browser.kill();

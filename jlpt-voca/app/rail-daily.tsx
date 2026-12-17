@@ -7,7 +7,6 @@ import { expectedAnswer, type AnswerMode } from '../lib/japanese';
 import { QuizAnswerForm, QuizModePicker, useJapaneseQuizInput } from './japanese-quiz-input';
 import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
-import { STUDY_SIZES } from '../lib/study-size';
 import { useStudySettings } from './study-settings';
 
 type DailyProps = {
@@ -45,7 +44,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
   const [showMisses, setShowMisses] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [feedback, setFeedback] = useState<DailyAnswer>();
-  const { prefs, change } = useStudySettings();
+  const { prefs } = useStudySettings();
   const day = localDay();
   const active = progress.daily?.session;
   const plan = dailyPlan(progress, words, day, prefs.dailySize);
@@ -140,11 +139,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
           </div>
           <RouteStamp complete={revisit} />
         </div>
-        {!openSession && <fieldset className="choice-field daily-size">
-          <legend>{revisit ? '다음 학습의 새 단어 수' : '새 단어 수'}</legend>
-          <div className="choice-grid compact">{STUDY_SIZES.map(size => <button type="button" key={size}
-            aria-pressed={prefs.dailySize === size} disabled={busy} onClick={() => change('dailySize', size)}>{size}개</button>)}</div>
-        </fieldset>}
+
         {total > 0 && <>
           <div className="mission-progress">
             <div className="mission-breakdown">

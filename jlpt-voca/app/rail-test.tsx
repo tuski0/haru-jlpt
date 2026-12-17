@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Quiz, TestResult } from '../lib/progress';
-import { STUDY_SIZES, type StudySize } from '../lib/study-size';
+import { useStudySettings } from './study-settings';
 import type { Level } from '../lib/vocabulary';
 import { RailIcon } from './rail-design';
 
@@ -21,9 +21,9 @@ export default function RailTest({ level, pools, saved, last, batches, busy, res
   startBatch: (ids: string[], batch: number) => void;
 }) {
   const [pool, setPool] = useState<TestPool>('all');
-  const [count, setCount] = useState<StudySize>(10);
+  const { prefs } = useStudySettings();
   const available = pools[pool].length;
-  const total = Math.min(available, count);
+  const total = Math.min(available, prefs.testSize);
   const lastCompleted = last && !saved;
   return <div className="rail-test">
     <header className="view-intro workspace-intro">
@@ -43,11 +43,7 @@ export default function RailTest({ level, pools, saved, last, batches, busy, res
           </button>)}
         </div>
       </fieldset>
-      <fieldset className="choice-field"><legend>문항 수</legend>
-        <div className="choice-grid compact">
-          {STUDY_SIZES.map(n => <button key={n} type="button" aria-pressed={count === n} onClick={() => setCount(n)}>{n}문항</button>)}
-        </div>
-      </fieldset>
+      <p className="test-count">설정한 분량 <strong>{prefs.testSize}문항</strong></p>
       <button className="app-primary" type="button" disabled={busy || !total} onClick={() => start(pools[pool], total)}>
         {total ? `테스트 시작 · ${total}문항` : '이 범위에 출제할 단어가 없어요'}{total > 0 && <RailIcon name="arrow" />}
       </button>

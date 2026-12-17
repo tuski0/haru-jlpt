@@ -1,9 +1,9 @@
 import { createContext, useContext, useRef } from 'react';
-import { isStudySize, type StudySize } from '../lib/study-size';
+import { isStudySize, STUDY_SIZES, type StudySize } from '../lib/study-size';
 import { RailIcon } from './rail-design';
 
-export type StudyPreferences = { dailySize: StudySize; appKana: boolean; romaji: boolean };
-export const defaults: StudyPreferences = { dailySize: 10, appKana: false, romaji: true };
+export type StudyPreferences = { dailySize: StudySize; testSize: StudySize; appKana: boolean; romaji: boolean };
+export const defaults: StudyPreferences = { dailySize: 10, testSize: 10, appKana: false, romaji: true };
 export const StudySettings = createContext<{
   prefs: StudyPreferences;
   change: <K extends keyof StudyPreferences>(key: K, value: StudyPreferences[K]) => void;
@@ -16,6 +16,7 @@ export function parsePreferences(raw: string | null): StudyPreferences {
   if (!saved || typeof saved !== 'object') return defaults;
   return {
     dailySize: isStudySize(saved.dailySize) ? saved.dailySize : defaults.dailySize,
+    testSize: isStudySize(saved.testSize) ? saved.testSize : defaults.testSize,
     appKana: typeof saved.appKana === 'boolean' ? saved.appKana : defaults.appKana,
     romaji: typeof saved.romaji === 'boolean' ? saved.romaji : defaults.romaji,
   };
@@ -31,9 +32,22 @@ export function SettingsButton({ busy, local }: { busy: boolean; local: boolean 
       onClick={event => { if (event.target === event.currentTarget) ref.current?.close(); }}>
       <section>
         <div className="settings-heading">
-          <div><p>하루 단어 설정</p><h2 id="input-settings-title">일본어 입력</h2></div>
+          <div><p>하루 단어</p><h2 id="input-settings-title">학습 설정</h2></div>
           <button type="button" className="settings-trigger" aria-label="설정 닫기" onClick={() => ref.current?.close()}><RailIcon name="close" /></button>
         </div>
+        <div className="settings-sizes">
+          <h3>학습 분량</h3>
+          <fieldset className="choice-field"><legend>오늘의 학습 · 새 단어</legend>
+            <div className="choice-grid compact">{STUDY_SIZES.map(size => <button type="button" key={size}
+              aria-pressed={prefs.dailySize === size} onClick={() => change('dailySize', size)}>{size}개</button>)}</div>
+          </fieldset>
+          <fieldset className="choice-field"><legend>타이핑 테스트 · 문항 수</legend>
+            <div className="choice-grid compact">{STUDY_SIZES.map(size => <button type="button" key={size}
+              aria-pressed={prefs.testSize === size} onClick={() => change('testSize', size)}>{size}문항</button>)}</div>
+          </fieldset>
+          <p>시작한 회차는 그대로 이어지고, 새 회차부터 적용돼요.</p>
+        </div>
+        <h3>일본어 입력</h3>
         <label className="settings-option">
           <span><b>앱 일본어 키보드</b><small>읽기 답안 아래에 가나 키보드를 바로 표시해요.</small></span>
           <input type="checkbox" role="switch" checked={prefs.appKana} onChange={event => change('appKana', event.target.checked)} />

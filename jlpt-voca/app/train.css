@@ -339,8 +339,6 @@ body:has(.use-kana-pad) .source-footer { display: none; }
   .choice-grid { gap: 4px; }
   .choice-grid button { font-size: 12px; }
 }
-.daily-size { margin: 14px 0 0; }
-.daily-size + .mission-progress { margin-top: 13px; }
 .rail-meter:has(.rail-meter-continuous) { background: #edeaf2; border-radius: 4px; overflow: hidden; gap: 0; }
 .rail-meter-continuous { flex: none; display: block; height: 100%; background: #7156d5; border-radius: 4px; }
 .settings-trigger { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 5px;
@@ -364,3 +362,10 @@ body:has(.use-kana-pad) .source-footer { display: none; }
   .rail-tools .mode-badge { display: none; }
   .choice-grid.compact button { padding-inline: 3px; }
 }
+
+.input-settings { max-height: calc(100dvh - 30px); overflow: auto; }
+.input-settings h3 { margin: 12px 0 6px; font-size: 17px; }
+.input-settings .choice-field { margin-bottom: 10px; }
+.input-settings .choice-grid button { min-height: 44px; }
+.settings-sizes > p { color: var(--muted); font-size: 13px; margin: 5px 0 9px; }
+.test-count strong { color: var(--ink); margin-left: 3px; }
