@@ -143,7 +143,7 @@ try {
   await until('The service worker did not control the site', () => evaluate("!!navigator.serviceWorker.controller"));
   const installability = await call('Page.getInstallabilityErrors');
   assert.deepEqual(installability.installabilityErrors, []);
-  const viewports = [[320, 640], [390, 844], [430, 932], [1280, 800], [1440, 900]];
+  const viewports = [[320, 640], [390, 844], [430, 932], [681, 800], [768, 800], [1280, 800], [1440, 900]];
   const changeViewport = (width, height) => call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
   async function verifyResponsiveAction(selector) {
     for (const [width, height] of viewports) {
@@ -157,6 +157,10 @@ try {
     await changeViewport(390, 844);
   }
   await verifyResponsiveAction('.mission-card .app-primary');
+  await click('목표 급수');
+  await verifyResponsiveAction('.grade-options button:first-child');
+  await verifyResponsiveAction('.grade-options button:last-child');
+  await click('목표 급수');
   await enterTest();
   await body('출제 범위');
   await verifyResponsiveAction('.test-setup .app-primary');
@@ -497,6 +501,87 @@ try {
   await click('기록');
   await body('타이핑 테스트');
 
+  // Guided recall should run in five-word groups, independent of daily and legacy sessions.
+  await click('단어장');
+  await body('뜻 가리기');
+  await verifyResponsiveAction('.rail-library header button');
+  assert.equal(await evaluate("document.querySelector('.shelf-word strong').innerText"), '会う');
+  await click('뜻 가리기');
+  await click('뜻 보기');
+  await body('만나다, 보다');
+  assert.equal(await evaluate("document.querySelectorAll('.meaning-mask[aria-expanded=true]').length"), 1);
+  await click('뜻 모두 보기');
+  await enterTest();
+  await click('급수 전체');
+  await click('타이핑으로 외우기');
+  await body('미리 익히기');
+  const firstPreview = (await readSaved()).quiz;
+  assert.equal(firstPreview.ids.length, 10);
+  assert.equal(await evaluate("document.querySelectorAll('.preview-content li').length"), 5);
+  assert.equal(await evaluate("document.querySelector('#rail-answer')"), null);
+  await verifyResponsiveAction('.practice-preview .app-primary');
+  await click('가리고 써 보기');
+  await body('가리고 쓰기');
+  const initial = (await readSaved()).quiz;
+  assert.deepEqual(initial.ids.slice(0, 5).sort(), firstPreview.ids.slice(0, 5).sort());
+  const answerPractice = async (id, skip, retry = false) => {
+    await body('일본어 읽기 답안');
+    const current = (await readSaved()).quiz;
+    assert.equal((retry ? current.wrong : current.ids)[current.index], id);
+    assert.equal(await evaluate("document.querySelector('.preview-content')"), null);
+    if (skip) await click('모르겠어요');
+    else {
+      await typeText('rail-answer', byId.get(id).readings[0]);
+      await click('정답 확인');
+    }
+    await body(skip ? retry ? '정답을 확인해 보세요.' : '이 단어는 한 번 더 써 봐요.' : '정답이에요!');
+    await nextAnswer();
+  };
+  for (const [index, id] of initial.ids.slice(0, 5).entries()) await answerPractice(id, index < 2);
+  await body('오답 다시 풀기');
+  assert.deepEqual((await readSaved()).quiz.wrong, initial.ids.slice(0, 2));
+  await answerPractice(initial.ids[0], false, true);
+  await call('Page.reload');
+  await body('오늘의 학습');
+  await enterTest();
+  await click('이어서 테스트');
+  await body('오답 다시 풀기');
+  await lessonCount('2 / 2');
+  await answerPractice(initial.ids[1], true, true);
+  await body('미리 익히기');
+  assert.equal((await readSaved()).quiz.index, 5);
+  await call('Page.reload');
+  await body('오늘의 학습');
+  await enterTest();
+  await click('이어서 테스트');
+  await body('6–10 / 10');
+  await click('가리고 써 보기');
+  await lessonCount('6 / 10');
+  for (const id of (await readSaved()).quiz.ids.slice(5)) await answerPractice(id, false);
+  await body('아직 헷갈리는 단어 1개');
+  await body('다시 써서 1개 성공');
+  const afterGuided = await readSaved();
+  assert.equal(afterGuided.quiz, null);
+  assert.deepEqual(afterGuided.daily, stateAfterBatch.daily);
+  assert.deepEqual(afterGuided.learned, stateAfterBatch.learned);
+  assert.deepEqual(afterGuided.difficult, stateAfterBatch.difficult);
+  assert.equal(afterGuided.tests.at(-1).correct, 8);
+  assert.deepEqual(afterGuided.tests.at(-1).missedIds, [initial.ids[1]]);
+  await evaluate("document.querySelector('.test-recap summary').click()");
+  await body(byId.get(initial.ids[1]).ko);
+  await click('헷갈린 1개만 다시 익히기');
+  await body('먼저 1개를 읽어 보세요');
+  assert.deepEqual((await readSaved()).quiz.ids, [initial.ids[1]]);
+  await evaluate("document.querySelector('.practice-preview .lesson-close').click()");
+  await body('풀던 테스트');
+  await click('다른 범위로 시작하기');
+  await click('취소');
+  assert.deepEqual((await readSaved()).quiz.ids, [initial.ids[1]]);
+  await click('다른 범위로 시작하기');
+  await click('이번 테스트 지우기');
+  await body('출제 범위');
+  assert.deepEqual(await readSaved(), afterGuided);
+
   await level('N4');
   await enterBatch();
   await body('30개 묶음');
@@ -533,7 +618,7 @@ try {
   const pendingN4 = await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N4')).state.daily.session");
   assert.deepEqual(pendingN4.reviewIds, []);
   assert.ok(pendingN4.newIds.every(id => !savedN4.learned[id]));
-  console.log('Chromium production smoke passed: installable standalone manifest and icons; 320/390/430/1280/1440 layouts; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling, configured kana pad and auto-conversion, 50-question and 50-card sessions; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued; second tests only for first-pass misses, hidden schedules, no repeated retries, 30-card completion and daily integration.');
+  console.log('Chromium production smoke passed: installable standalone manifest and icons; 320/390/430/681/768/1280/1440 layouts; guided recall, missed-only retry, resume, wordbook meaning cover; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling, configured kana pad and auto-conversion, 50-question and 50-card sessions; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued; second tests only for first-pass misses, hidden schedules, no repeated retries, 30-card completion and daily integration.');
 } finally {
   ws?.close();
   browser.kill();

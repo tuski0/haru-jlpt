@@ -373,6 +373,11 @@ body:has(.lesson-mode) .source-footer { display: none; }
 .settings-sizes > p { color: var(--muted); font-size: 13px; margin: 5px 0 9px; }
 
 /* Study and test use the same quiet, single-action layout. */
+.test-recap .view-kicker { color: var(--violet-dark); margin: 0 0 5px; font-size: 14px; }
+.test-recap summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 13px 0; min-height: 44px; }
+.test-recap:has(details) { padding-bottom: 5px; }
+.test-recap ul { list-style: none; padding: 0; margin: 0; }
+.lesson-prompt .kanji-detail:not(:has(.kanji-detail-panel)) { text-align: center; }
 .source-footer summary { cursor: pointer; min-height: 44px; padding: 12px; font-size: 13px; color: var(--muted); }
 .source-footer details span { display: block; padding-bottom: 3px; }
 .test-setup .choice-grid button:disabled { opacity: 1; color: var(--muted); background: #fbfbfd; }
@@ -443,6 +448,7 @@ body:has(.lesson-mode) .source-footer { display: none; }
   .grade-options button { padding-inline: 2px; }
   .choice-grid:not(.compact) button { padding-inline: 1px; }
   .route-hero { min-height: 104px; padding-left: 15px; }
+  .route-hero h2 { font-size: 22px; }
   .practice-path { font-size: 12px; }
   .practice-path > .rail-icon { width: 13px; }
   .learn-note { font-size: 13px; }

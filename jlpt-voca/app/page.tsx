@@ -422,7 +422,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
             guided={feedback?.guided ?? Boolean(quiz?.guided)} word={quizWord} feedback={feedback} index={quiz?.index ?? 0} count={quizIds.length} round={quiz?.round ?? 0}
             hint={hint} busy={disabled} onFocus={onFocus} onPause={() => { setFeedback(undefined); setTestOpen(false); }}
             onSubmit={submitBatch} onNext={closeBatchFeedback} /> :
-          <RailTest level={level} pools={pools} saved={quiz} last={progress.tests?.at(-1)} batches={pendingTests}
+          <RailTest level={level} pools={pools} words={wordsById} saved={quiz} last={progress.tests?.at(-1)} batches={pendingTests}
             busy={disabled} resume={() => { setNotice(''); setTestOpen(true); }}
             discard={() => { if (quiz?.kind === 'practice') void mutate(() => ({ ...progress, quiz: null })); }}
             start={(ids, count, guided) => startQuiz(ids, count, undefined, guided)} startBatch={(ids, batch) => startQuiz(ids, ids.length, batch)} />

@@ -9,7 +9,7 @@ export default function RailLandscape() {
     <path d="M0 128Q72 104 132 110T220 105Q280 77 320 94V128H0Z" fill="#80b29c" />
     <g stroke="#413d61" strokeWidth="1.6">
       <path d="M93 115V57h18M83 66h19M291 106V38h18M281 48h19" />
-      <path d="M0 44Q42 60 111 57Q195 61 309 38L320 37" strokeWidth=".8" />
+      <path d="M93 57H111Q195 61 309 38L320 37" strokeWidth=".8" />
       <path d="m224 74 9-7-12-10 17-2m-19 19-8-8 9-9" />
     </g>
     <path d="M47 109H320V117H47Z" fill="#504e6b" />

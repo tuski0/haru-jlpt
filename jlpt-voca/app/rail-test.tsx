@@ -35,10 +35,10 @@ export function PracticePreview({ quiz, words, busy, onFocus, pause, begin }: {
     <div className="lesson-top">
       <button type="button" className="lesson-close" disabled={busy} aria-label="익히기를 잠시 멈추기" onClick={pause}><RailIcon name="close" /></button>
       <Meter value={quiz.index} total={quiz.ids.length} />
-      <strong>{quiz.index + 1}–{quiz.index + block.length} / {quiz.ids.length}</strong>
+      <strong>{quiz.index + 1}{block.length > 1 && `–${quiz.index + block.length}`} / {quiz.ids.length}</strong>
     </div>
     <div className="preview-content">
-      <p className="view-kicker">미리 익히기 · {Math.floor(quiz.index / PRACTICE_GROUP) + 1} / {Math.ceil(quiz.ids.length / PRACTICE_GROUP)} 묶음</p>
+      <p className="view-kicker">미리 익히기{quiz.ids.length > PRACTICE_GROUP && ` · ${Math.floor(quiz.index / PRACTICE_GROUP) + 1} / ${Math.ceil(quiz.ids.length / PRACTICE_GROUP)} 묶음`}</p>
       <h1>먼저 {block.length}개를 읽어 보세요</h1>
       <p>다음엔 뜻만 보고 일본어를 써요.</p>
       <ul>{block.map(word => <li className="shelf-row shelf-word" key={word.id}>
@@ -52,9 +52,10 @@ export function PracticePreview({ quiz, words, busy, onFocus, pause, begin }: {
   </section>;
 }
 
-export default function RailTest({ level, pools, saved, last, batches, busy, resume, start, startBatch, discard }: {
+export default function RailTest({ level, pools, words, saved, last, batches, busy, resume, start, startBatch, discard }: {
   level: Level;
   pools: Record<TestPool, string[]>;
+  words: ReadonlyMap<string, Word>;
   saved: Quiz | null;
   last?: TestResult;
   batches: { batch: number; ids: string[] }[];
@@ -77,6 +78,25 @@ export default function RailTest({ level, pools, saved, last, batches, busy, res
       <span className="workspace-label">{level} · 한국어 뜻 → 일본어</span>
       <h1>타이핑 테스트</h1>
     </header>
+    {last && !saved && <section className="app-sheet test-recap" aria-label="최근 테스트 결과">
+      <p className="view-kicker">최근 테스트 결과</p>
+      <h2>{last.missedIds ? misses.length ? `아직 헷갈리는 단어 ${misses.length}개` : '모두 기억했어요!' : `${last.total}문항 완료`}</h2>
+      <p>첫 시도 {last.correct} / {last.total} 정답{!!last.recovered && ` · 다시 써서 ${last.recovered}개 성공`}</p>
+      {!!misses.length && <>
+        <button className="simple-row-action" type="button" disabled={busy} onClick={() => start(misses, Math.min(misses.length, prefs.testSize), true)}>
+          <span>헷갈린 {misses.length}개{misses.length > prefs.testSize && ` 중 ${prefs.testSize}개`}만 다시 익히기</span><RailIcon name="arrow" />
+        </button>
+        <details><summary>단어와 뜻 확인</summary>
+          <ul>{misses.map(id => {
+            const word = words.get(id)!;
+            return <li className="shelf-row shelf-word" key={id}>
+              <div><strong lang="ja">{word.w}</strong>{word.r !== word.w && <small lang="ja">{word.r}</small>}</div>
+              <span>{word.ko}</span>
+            </li>;
+          })}</ul>
+        </details>
+      </>}
+    </section>}
     {saved ? <section className="app-sheet test-setup">
       <div className="section-split"><h2>풀던 테스트</h2><strong>{savedDone} / {savedTotal}</strong></div>
       <Meter value={savedDone} total={savedTotal} />
@@ -110,13 +130,6 @@ export default function RailTest({ level, pools, saved, last, batches, busy, res
       <button className="app-text-btn quiet-action" type="button" disabled={busy || !total} onClick={() => start(pools[pool], total, false)}>
         테스트 시작 · {total}문항 <span>미리 보기 없이</span>
       </button>
-    </section>}
-    {last && !saved && <section className="app-sheet test-recap" aria-label="최근 테스트 결과">
-      <h2>최근 테스트 결과</h2>
-      <p>첫 시도 {last.correct} / {last.total} 정답{!!last.recovered && ` · 다시 써서 ${last.recovered}개 성공`}</p>
-      {!!misses.length && <button className="simple-row-action" type="button" disabled={busy} onClick={() => start(misses, Math.min(misses.length, prefs.testSize), true)}>
-        <span>아직 헷갈리는 {misses.length}개{misses.length > prefs.testSize && ` 중 ${prefs.testSize}개`} 다시 익히기</span><RailIcon name="arrow" />
-      </button>}
     </section>}
     {!!batches.length && <section className="app-sheet secondary-study">
       <h2>묶음 2차 테스트</h2>
