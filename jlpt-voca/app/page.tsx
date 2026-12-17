@@ -3,8 +3,13 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import data from '../jlpt-words.json';
-import { activeQuizIds, applyGrade, classifyWord, emptyProgress, type Grade, type Progress } from '../lib/progress';
-import { questionHint, wordsForLevel, type Level } from '../lib/vocabulary';
+import { activeQuizIds, applyGrade, classifyWord, emptyProgress, type Grade } from '../lib/progress';
+import { isCorrectAnswer, questionHint, wordsForLevel, type Level, type Word } from '../lib/vocabulary';
+
+import RailDaily from './rail-daily';
+import { legacyUrl, RailBrand, RailIcon } from './rail-design';
+import type { DailyProgress } from '../lib/daily';
+import { readLocalProgress, writeLocalProgress } from '../lib/local-train';
 
 const levels: Level[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
 const wordsById = new Map(data.words.map(word => [word.id, word]));
@@ -35,7 +40,7 @@ export default function Home() {
   }, []);
 
   if (!client) {
-    return <main className="center"><h1>설정이 필요합니다</h1><p>Supabase 연결 정보를 설정한 후 다시 실행해 주세요.</p></main>;
+    return <StudyHome />;
   }
   if (!ready) return <main className="center">불러오는 중...</main>;
   if (!session) return <SignIn client={client} />;
@@ -73,8 +78,8 @@ function SignIn({ client }: { client: SupabaseClient }) {
 
   return (
     <main className="auth">
-      <div className="brand">하루 단어 <span>JLPT</span></div>
-      <h1>{signup ? '회원가입' : '로그인'}</h1>
+      <RailBrand />
+      <h1>{signup ? '열차에 처음 오셨나요?' : '다시 오셨네요!'}</h1><p className="muted">{signup ? '계정을 만들면 다른 기기에서도 이어서 학습할 수 있어요.' : '로그인하고 풀던 단어부터 이어가세요.'}</p>
       <form key={String(signup)} className="authform" onSubmit={authenticate}>
         <label>이메일<input name="email" type="email" required autoComplete="email" /></label>
         <label>비밀번호<input name="password" type="password" required minLength={6} autoComplete={signup ? 'new-password' : 'current-password'} /></label>
@@ -88,40 +93,71 @@ function SignIn({ client }: { client: SupabaseClient }) {
   );
 }
 
-function StudyHome({ client, session }: { client: SupabaseClient; session: Session }) {
+function StudyHome({ client, session }: { client?: SupabaseClient; session?: Session }) {
   const [level, setLevel] = useState<Level>('N5');
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<'daily' | 'batch'>('daily');
+  const [prefError, setPrefError] = useState(false);
+  const prefKey = `haru-jlpt-train-level-v1:${session?.user.id ?? 'local'}`;
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(prefKey) as Level;
+      if (levels.includes(stored)) setLevel(stored);
+    } catch { /* Study storage reports browser failures separately. */ }
+  }, [prefKey]);
+
+  function choose(next: Level) {
+    setLevel(next);
+    try {
+      window.localStorage.setItem(prefKey, next);
+      setPrefError(false);
+    } catch {
+      setPrefError(true);
+    }
+  }
 
   return (
-    <main className="shell">
-      <header>
-        <div className="brand">하루 단어 <span>JLPT</span></div>
-        <button className="link" disabled={busy} onClick={() => client.auth.signOut()}>로그아웃</button>
+    <>
+      <header className="rail-header">
+        <div className="rail-header-in">
+          <RailBrand />
+          <nav className="rail-nav" aria-label="학습 메뉴">
+            <button type="button" aria-current={tab === 'daily' ? 'page' : undefined} disabled={busy} onClick={() => setTab('daily')}><RailIcon name="train" /> <span>오늘의 열차</span></button>
+            <button type="button" aria-current={tab === 'batch' ? 'page' : undefined} disabled={busy} onClick={() => setTab('batch')}><RailIcon name="layers" /> <span>30개 묶음</span></button>
+            <a href={legacyUrl} target="_blank" rel="noopener noreferrer"><RailIcon name="book" /> <span>기존 단어장</span></a>
+          </nav>
+          <div className="rail-tools">
+            <label className="rail-level"><span>목표 급수</span>
+              <select aria-label="목표 급수" disabled={busy} value={level} onChange={event => choose(event.target.value as Level)}>
+                {levels.map(item => <option key={item}>{item}</option>)}
+              </select>
+            </label>
+            {client && <button className="rail-logout" title="로그아웃" aria-label="로그아웃" disabled={busy} onClick={() => client.auth.signOut()}><RailIcon name="leave" /></button>}
+          </div>
+        </div>
       </header>
-      <div className="top">
-        <h1>JLPT 단어장</h1>
-        <label className="level">급수 선택
-          <select disabled={busy} value={level} onChange={event => setLevel(event.target.value as Level)}>
-            {levels.map(level => <option key={level}>{level}</option>)}
-          </select>
-        </label>
-      </div>
-      <Study key={level} client={client} session={session} level={level} onBusyChange={setBusy} />
-      <footer>
-        단어 출처 · <a href={data.source.sourceNotice}>Haru JLPT 및 원본 데이터 안내</a>
-        <p>급수는 비공식 분류이며 한국어 뜻은 AI 번역입니다.</p>
-      </footer>
-    </main>
+      <main className="shell rail-shell">
+        {!client && <p className="rail-local"><span>로컬 모드</span> 기록은 이 브라우저에만 저장돼요.</p>}
+        {prefError && <p className="message error" role="alert">목표 급수를 브라우저에 저장하지 못했어요.</p>}
+        <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} />
+        <footer className="rail-footer">
+          <p><a href={legacyUrl} target="_blank" rel="noopener noreferrer">기존 50·100개 세트, 검색·AI 분석, 설정·백업 <RailIcon name="external" /></a></p>
+          <p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p>
+        </footer>
+      </main>
+    </>
   );
 }
 
-function Study({ client, session, level, onBusyChange }: {
-  client: SupabaseClient;
-  session: Session;
+function Study({ client, session, level, tab, onBusyChange }: {
+  client?: SupabaseClient;
+  session?: Session;
+  tab: 'daily' | 'batch';
   level: Level;
   onBusyChange: (busy: boolean) => void;
 }) {
-  const [record, setRecord] = useState<{ state: Progress; version: number | null }>();
+  const [record, setRecord] = useState<{ state: DailyProgress; version: number | null }>();
   const [loadKey, setLoadKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -130,7 +166,7 @@ function Study({ client, session, level, onBusyChange }: {
   const [input, setInput] = useState('');
   const [feedback, setFeedback] = useState<Grade>();
   const mutation = useRef(false);
-  const userId = session.user.id;
+  const userId = session?.user.id;
   const levelWords = useMemo(() => wordsForLevel(data.words, level), [level]);
   const hints = useMemo(
     () => new Map(levelWords.map(word => [word.id, questionHint(word, levelWords)])),
@@ -139,6 +175,11 @@ function Study({ client, session, level, onBusyChange }: {
 
   useEffect(() => {
     let active = true;
+    if (!client || !userId) {
+      try { setRecord({ state: readLocalProgress(level), version: null }); }
+      catch { setError('이 브라우저의 학습 기록을 불러오지 못했어요. 저장 권한을 확인해 주세요.'); }
+      return;
+    }
     client.from('study_progress').select('state,version')
       .eq('user_id', userId).eq('level', level).maybeSingle()
       .then(({ data, error }) => {
@@ -158,7 +199,7 @@ function Study({ client, session, level, onBusyChange }: {
     setLoadKey(key => key + 1);
   }
 
-  async function mutate(getNext: () => Promise<Progress> | Progress): Promise<boolean> {
+  async function mutate(getNext: () => Promise<DailyProgress> | DailyProgress): Promise<boolean> {
     if (!record || mutation.current) return false;
     mutation.current = true;
     setSaving(true);
@@ -166,6 +207,12 @@ function Study({ client, session, level, onBusyChange }: {
     setError('');
     try {
       const next = await getNext();
+      if (next === record.state) return true;
+      if (!client || !userId) {
+        writeLocalProgress(level, next);
+        setRecord({ state: next, version: null });
+        return true;
+      }
       const table = client.from('study_progress');
       const write = record.version === null
         ? table.insert({ user_id: userId, level, state: next, version: 1 })
@@ -227,20 +274,25 @@ function Study({ client, session, level, onBusyChange }: {
     }
   }
 
+  async function checkAnswer(word: Word, answer: string): Promise<Grade> {
+    if (!session) return { correct: isCorrectAnswer(answer, word), answer: word.w };
+    const response = await fetch('/api/grade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ id: word.id, answer }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || '채점에 실패했습니다.');
+    return result;
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!quizWord || !input.trim()) return;
 
     let grade: Grade;
     const saved = await mutate(async () => {
-      const response = await fetch('/api/grade', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ id: quizWord.id, answer: input }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || '채점에 실패했습니다.');
-      grade = result;
+      grade = await checkAnswer(quizWord, input);
       return applyGrade(progress, input, grade);
     });
     if (saved) {
@@ -268,7 +320,7 @@ function Study({ client, session, level, onBusyChange }: {
     <>
       {error && <div className="message error" role="alert">{error}{clash && <button className="link" onClick={reloadProgress}>최신 기록 불러오기</button>}</div>}
       {notice && <div className="message" role="status">{notice}<button className="link" onClick={() => setNotice('')}>닫기</button></div>}
-      {feedback ? (
+      {tab === 'daily' ? <RailDaily level={level} words={levelWords} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} /> : feedback ? (
         <section className="panel study">
           <div className="wordarea">
             <p>{feedback.correct ? '정답이에요!' : '다시 기억해 봐요'}</p>
