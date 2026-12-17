@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Quiz, TestResult } from '../lib/progress';
+import { STUDY_SIZES, type StudySize } from '../lib/study-size';
 import type { Level } from '../lib/vocabulary';
 import { RailIcon } from './rail-design';
 
@@ -20,7 +21,7 @@ export default function RailTest({ level, pools, saved, last, batches, busy, res
   startBatch: (ids: string[], batch: number) => void;
 }) {
   const [pool, setPool] = useState<TestPool>('all');
-  const [count, setCount] = useState(10);
+  const [count, setCount] = useState<StudySize>(10);
   const available = pools[pool].length;
   const total = Math.min(available, count);
   const lastCompleted = last && !saved;
@@ -44,7 +45,7 @@ export default function RailTest({ level, pools, saved, last, batches, busy, res
       </fieldset>
       <fieldset className="choice-field"><legend>문항 수</legend>
         <div className="choice-grid compact">
-          {[10, 20, 30].map(n => <button key={n} type="button" aria-pressed={count === n} onClick={() => setCount(n)}>{n}문항</button>)}
+          {STUDY_SIZES.map(n => <button key={n} type="button" aria-pressed={count === n} onClick={() => setCount(n)}>{n}문항</button>)}
         </div>
       </fieldset>
       <button className="app-primary" type="button" disabled={busy || !total} onClick={() => start(pools[pool], total)}>

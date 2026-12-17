@@ -22,6 +22,8 @@ export function toKatakana(value: string): string {
 
 const normalizedReading = (value: string) => toHiragana(value).replace(/[\s・]/gu, '');
 
+export const isKanaReading = (value: string): boolean => /^[ぁ-ゖゝゞー]+$/u.test(normalizedReading(value));
+
 export function previewReading(raw: string): { kana: string; complete: boolean } {
   const input = toHiragana(raw).trim().toLowerCase().replace(/[‘’]/gu, "'");
   const kana = input.replace(/[a-z'-]+/gu, token => {
@@ -32,15 +34,15 @@ export function previewReading(raw: string): { kana: string; complete: boolean }
   });
   // Leave unsupported or unfinished fragments visible, and never grade just
   // their valid prefix (e.g. "akes" must not be graded as "あけ").
-  return { kana, complete: /^[ぁ-ゖゝゞー]+$/u.test(normalizedReading(kana)) };
+  return { kana, complete: isKanaReading(kana) };
 }
 export const readingOptions = (word: Word) => (word.readings ?? []).filter(value => typeof value === 'string' && value.trim().length > 0);
 export const expectedAnswer = (word: Word, mode: AnswerMode): string =>
   mode === 'reading' ? readingOptions(word).join(' · ') : word.w;
 
-export function gradeJapanese(word: Word, input: string, mode: AnswerMode = 'spelling'): Grade {
+export function gradeJapanese(word: Word, input: string, mode: AnswerMode = 'spelling', romaji = true): Grade {
   if (mode === 'spelling') return { correct: isCorrectAnswer(input, word), answer: word.spellings?.length ? word.spellings.join(' · ') : word.w };
-  const draft = previewReading(input);
+  const draft = romaji ? previewReading(input) : { kana: input, complete: isKanaReading(input) };
   const reading = normalizedReading(draft.kana);
   const correct = draft.complete && readingOptions(word).some(stored => normalizedReading(stored) === reading);
   return { correct, answer: expectedAnswer(word, 'reading') };

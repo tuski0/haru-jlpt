@@ -1,3 +1,4 @@
+import { isStudySize, type StudySize } from './study-size.ts';
 import { offset, recordFirstPass, scheduleRecall, type DailyCard } from './spacing.ts';
 export { localDay, MASTERY_STEP, type DailyCard } from './spacing.ts';
 import type { AnswerMode } from './japanese.ts';
@@ -48,14 +49,14 @@ export function dueReviews(progress: DailyProgress, words: Word[], day: string):
 }
 
 /** Input words must already be sorted by the selected level's source order. */
-export function dailyPlan(progress: DailyProgress, words: Word[], day: string, canReview?: (id: string) => boolean): DailySession {
+export function dailyPlan(progress: DailyProgress, words: Word[], day: string, newLimit: StudySize = DAILY_NEW_LIMIT): DailySession {
   const ongoing = progress.daily?.session;
   if (ongoing && (!ongoing.finished || ongoing.day >= day)) return ongoing;
 
   const cards = progress.daily?.cards ?? {};
   const newIds = words
     .filter(word => !cards[word.id] && !progress.learned[word.id])
-    .slice(0, DAILY_NEW_LIMIT).map(word => word.id);
+    .slice(0, isStudySize(newLimit) ? newLimit : DAILY_NEW_LIMIT).map(word => word.id);
   const reviewIds = dueReviews(progress, words, day).slice(0, DAILY_REVIEW_LIMIT);
 
   return {
@@ -64,16 +65,16 @@ export function dailyPlan(progress: DailyProgress, words: Word[], day: string, c
   };
 }
 
-export function beginDaily(progress: DailyProgress, words: Word[], day: string, canReview?: (id: string) => boolean): DailyProgress {
+export function beginDaily(progress: DailyProgress, words: Word[], day: string, newLimit: StudySize = DAILY_NEW_LIMIT): DailyProgress {
   const state = progress.daily;
-  const session = dailyPlan(progress, words, day, canReview);
+  const session = dailyPlan(progress, words, day, newLimit);
   if (session === state?.session || session.finished) return progress;
   return { ...progress, daily: { cards: state?.cards ?? {}, history: state?.history ?? [], session } };
 }
 
 // Each optional extra round contains only still-due words, never another
 // automatic pass over today's misses or a second set of new cards.
-export function beginExtraReview(progress: DailyProgress, words: Word[], day: string, canReview?: (id: string) => boolean): DailyProgress {
+export function beginExtraReview(progress: DailyProgress, words: Word[], day: string): DailyProgress {
   const daily = progress.daily;
   if (!daily?.session?.finished || daily.session.day !== day) return progress;
   const reviewIds = dueReviews(progress, words, day).slice(0, DAILY_REVIEW_LIMIT);

@@ -19,6 +19,7 @@ import { localDay } from '../lib/spacing';
 import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
 import { expectedAnswer, gradeJapanese, type AnswerMode } from '../lib/japanese';
+import { defaults, parsePreferences, SettingsButton, StudySettings, useStudySettings, type StudyPreferences } from './study-settings';
 import { readLocalProgress, writeLocalProgress } from '../lib/local-train';
 
 type Tab = 'daily' | 'test' | 'library' | 'history' | 'batch';
@@ -122,6 +123,20 @@ function StudyHome({ client, session }: { client?: SupabaseClient; session?: Ses
   const gradeTrigger = useRef<HTMLButtonElement>(null);
   const [showGrades, setShowGrades] = useState(false);
   const [prefError, setPrefError] = useState(false);
+  const [prefs, setPrefs] = useState(defaults);
+  const prefsKey = `haru-jlpt-preferences-v1:${session?.user.id ?? 'local'}`;
+  useEffect(() => {
+    try { setPrefs(parsePreferences(localStorage.getItem(prefsKey))); }
+    catch { setPrefs(defaults); }
+  }, [prefsKey]);
+
+  function change<K extends keyof StudyPreferences>(setting: K, value: StudyPreferences[K]) {
+    const next = { ...prefs, [setting]: value };
+    setPrefs(next);
+    try { localStorage.setItem(prefsKey, JSON.stringify(next)); setPrefError(false); }
+    catch { setPrefError(true); }
+  }
+
   const prefKey = `haru-jlpt-train-level-v1:${session?.user.id ?? 'local'}`;
 
   useEffect(() => {
@@ -163,7 +178,7 @@ function StudyHome({ client, session }: { client?: SupabaseClient; session?: Ses
   }
 
   return (
-    <>
+    <StudySettings.Provider value={{ prefs, change }}>
       {!lessonFocus && <header className="rail-header">
         <div className="rail-header-in">
           <RailBrand />
@@ -186,17 +201,18 @@ function StudyHome({ client, session }: { client?: SupabaseClient; session?: Ses
                 </button>)}</div>
               </div>}
             </div>
+            <SettingsButton busy={busy} local={!client} />
             {client && <button className="rail-logout" title="로그아웃" aria-label="로그아웃" disabled={busy} onClick={() => client.auth.signOut()}><RailIcon name="leave" /></button>}
           </div>
         </div>
       </header>}
       <main className={lessonFocus ? 'rail-shell lesson-mode' : 'rail-shell'}>
-        {prefError && !lessonFocus && <p className="message error" role="alert">목표 급수를 브라우저에 저장하지 못했어요.</p>}
+        {prefError && !lessonFocus && <p className="message error" role="alert">설정을 브라우저에 저장하지 못했어요.</p>}
         {tab === 'batch' && !lessonFocus && <div className="view-intro batch-intro"><button className="app-text-btn" onClick={() => changeTab('library')}>← 단어장</button><h1>30개 묶음</h1></div>}
         <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} onTest={() => changeTab('test')} />
         {tab === 'library' && <footer className="rail-footer"><p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p></footer>}
       </main>
-    </>
+    </StudySettings.Provider>
   );
 }
 
@@ -210,6 +226,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   level: Level;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const { prefs } = useStudySettings();
   const [record, setRecord] = useState<{ state: DailyProgress; version: number | null }>();
   const [loadKey, setLoadKey] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -348,11 +365,11 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   }
 
   async function checkAnswer(word: Word, answer: string, mode: AnswerMode = 'spelling'): Promise<Grade> {
-    if (!session) return gradeJapanese(word, answer, mode);
+    if (!session) return gradeJapanese(word, answer, mode, prefs.romaji);
     const response = await fetch('/api/grade', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ id: word.id, answer, mode }),
+      body: JSON.stringify({ id: word.id, answer, mode, romaji: prefs.romaji }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || '채점에 실패했습니다.');

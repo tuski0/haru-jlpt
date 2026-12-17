@@ -1,6 +1,7 @@
 export const legacyUrl = 'https://tuski0.github.io/haru-jlpt/';
 
 const icons: Record<string, string> = {
+  settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM10 3h4l.6 2.4 1.5.8 2.4-.7 2 3.5-1.8 1.7v2.6l1.8 1.7-2 3.5-2.4-.7-1.5.8-.6 2.4h-4l-.6-2.4-1.5-.8-2.4.7-2-3.5 1.8-1.7v-2.6L3.5 9l2-3.5 2.4.7 1.5-.8L10 3Z',
   chevron: 'm6 9 6 6 6-6',
   search: 'M20 20l-4.5-4.5m2-5A6.5 6.5 0 1 1 4.5 10.5a6.5 6.5 0 0 1 13 0',
   home: 'M3 10l9-7 9 7v11h-6v-7H9v7H3Z',
@@ -26,6 +27,6 @@ export function RailBrand() {
 }
 export function Meter({ value, total }: { value: number; total: number }) {
   return <div className="rail-meter" role="progressbar" aria-label="학습 진행" aria-valuenow={value} aria-valuemin={0} aria-valuemax={Math.max(1,total)}>
-    {Array.from({ length: Math.max(1,total) }, (_, i) => <i key={i} className={i < value ? 'filled' : i === value && total ? 'current' : ''} />)}
+    {total > 24 ? <span className="rail-meter-continuous" style={{ width: `${Math.min(100, Math.max(0, value * 100 / total))}%` }} /> : Array.from({ length: Math.max(1,total) }, (_, i) => <i key={i} className={i < value ? 'filled' : i === value && total ? 'current' : ''} />)}
   </div>;
 }

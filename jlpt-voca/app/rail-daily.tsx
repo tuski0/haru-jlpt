@@ -7,6 +7,8 @@ import { expectedAnswer, type AnswerMode } from '../lib/japanese';
 import { QuizAnswerForm, QuizModePicker, useJapaneseQuizInput } from './japanese-quiz-input';
 import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
+import { STUDY_SIZES } from '../lib/study-size';
+import { useStudySettings } from './study-settings';
 
 type DailyProps = {
   level: string;
@@ -43,9 +45,10 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
   const [showMisses, setShowMisses] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [feedback, setFeedback] = useState<DailyAnswer>();
+  const { prefs, change } = useStudySettings();
   const day = localDay();
   const active = progress.daily?.session;
-  const plan = dailyPlan(progress, words, day, canReview);
+  const plan = dailyPlan(progress, words, day, prefs.dailySize);
   const wordsById = useMemo(() => new Map([...(archivedWords ?? []), ...words].map(word => [word.id, word])), [words, archivedWords]);
   const total = plan.newIds.length + plan.reviewIds.length;
   const done = plan.newIndex + plan.reviewIndex;
@@ -84,8 +87,9 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
 
   async function board(extra = false) {
     if (busy || !total) return;
-    const start = extra ? beginExtraReview : beginDaily;
-    if ((!extra && plan === active) || await mutate(() => start(progress, words, localDay(), canReview))) {
+    if ((!extra && plan === active) || await mutate(() => extra
+      ? beginExtraReview(progress, words, localDay())
+      : beginDaily(progress, words, localDay(), prefs.dailySize))) {
       setFeedback(undefined);
       answerInput.reset();
       setRevealed(false);
@@ -136,6 +140,11 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
           </div>
           <RouteStamp complete={revisit} />
         </div>
+        {!openSession && <fieldset className="choice-field daily-size">
+          <legend>{revisit ? '다음 학습의 새 단어 수' : '새 단어 수'}</legend>
+          <div className="choice-grid compact">{STUDY_SIZES.map(size => <button type="button" key={size}
+            aria-pressed={prefs.dailySize === size} disabled={busy} onClick={() => change('dailySize', size)}>{size}개</button>)}</div>
+        </fieldset>}
         {total > 0 && <>
           <div className="mission-progress">
             <div className="mission-breakdown">
@@ -208,7 +217,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
           {!newWord && <KanjiDetails key={card.id} text={card.w} />}
         </div> : <p className="lesson-hint">읽기와 뜻을 먼저 떠올려 보세요.</p>}
       </div> : quiz ? <div className="lesson-prompt">
-        {!feedback && <p className="lesson-instruction">{quizMode === 'reading' ? '영문으로 읽기를 입력하면 가나로 바뀌어요.' : '뜻에 맞는 일본어 표기를 써 보세요.'}</p>}
+        {!feedback && <p className="lesson-instruction">{quizMode === 'reading' ? (answerInput.romaji ? '영문으로 읽기를 입력하면 가나로 바뀌어요.' : '히라가나나 가타카나로 읽기를 입력하세요.') : '뜻에 맞는 일본어 표기를 써 보세요.'}</p>}
         <h1 className="app-kr-word">{quiz.ko}</h1>
         {hint && <p className="lesson-hint lesson-clue">힌트 · <strong>{hint}</strong></p>}
         {feedback && <KanjiDetails key={quiz.id} text={quiz.w} />}

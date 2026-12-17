@@ -67,6 +67,12 @@ try {
     const button = [...document.querySelectorAll('button')].find(node => !node.disabled && node.innerText.trim().startsWith(${JSON.stringify(text)}));
     if (!button) return false; button.click(); return true;
   })()`));
+  const settings = open => until('Settings control missing', () => evaluate(`(() => {
+    const button = document.querySelector(${JSON.stringify(open ? '.settings-trigger[aria-label="설정"]' : 'dialog[open] button[aria-label="설정 닫기"]')});
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`));
   const nextAnswer = () => until('Feedback Next button is missing', () => evaluate(`(() => {
     const button = document.querySelector('.dock-feedback .lesson-actions .app-primary');
     if (!button || button.disabled || button.innerText.trim() !== '다음') return false;
@@ -133,10 +139,27 @@ try {
   await enterTest();
   await body('출제 범위');
   await verifyResponsiveAction('.test-setup .app-primary');
-  await click('20문항');
-  await click('테스트 시작 · 20문항');
+  await settings(true);
+  await body('일본어 입력');
+  assert.equal(await evaluate("document.querySelector('dialog').open"), true);
+  await evaluate("document.querySelectorAll('dialog input')[0].click(); document.querySelectorAll('dialog input')[1].click()");
+  await settings(false);
+  await click('50문항');
+  await click('테스트 시작 · 50문항');
   await body('N5 타이핑 테스트');
-  await lessonCount('1 / 20');
+  await lessonCount('1 / 50');
+  assert.equal(await evaluate("document.querySelector('dialog[open], .answer-input-head button')"), null);
+  assert.equal(await evaluate("document.querySelector('#rail-answer').inputMode"), 'none');
+  await typeText('rail-answer', 'au');
+  await body('자동 변환이 꺼져 있어요.');
+  assert.equal(await evaluate("document.querySelector('.kana-preview')"), null);
+  assert.equal(await evaluate("document.querySelector('button[form=rail-quiz-form]').disabled"), true);
+  await typeText('rail-answer', '');
+  await click('가타카나');
+  await tapKana('ア');
+  await readValue('ア');
+  await tapKana('オ');
+  await readValue('アオ');
   await click('모르겠어요');
   await body('정답을 확인해 보세요.');
   await nextAnswer();
@@ -147,10 +170,16 @@ try {
   await body('오늘의 학습');
   await enterTest();
   await click('이어서 테스트');
-  await lessonCount('2 / 20');
+  await lessonCount('2 / 50');
+  assert.equal(await evaluate("document.querySelector('#rail-answer').inputMode"), 'none');
   await evaluate("document.querySelector('.batch-quiz .lesson-close').click()");
   await body('풀던 테스트');
+  await settings(true);
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('dialog input'), node => node.checked)"), [true, false]);
+  await evaluate("document.querySelectorAll('dialog input')[0].click(); document.querySelectorAll('dialog input')[1].click()");
+  await settings(false);
   await click('단어장');
+
   await body('학습한 단어');
   await click('학습한 단어');
   await body('이 조건에 해당하는 단어가 아직 없어요.');
@@ -170,8 +199,20 @@ try {
   await body('重視');
   assert.equal(await evaluate(`performance.getEntriesByType('resource').some(entry => entry.name.endsWith('/jlpt-kanji-strokes.json'))`), false);
   assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
+  await click('학습');
+  await click('50개');
+  await body('0/50');
+  await click('학습 시작');
+  await lessonCount('1 / 50');
+  assert.equal(await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N3')).state.daily.session.newIds.length"), 50);
+  await click('읽기·뜻 보기'); await click('기억했어요');
+  await lessonCount('2 / 50');
+  await evaluate("document.querySelector('.lesson-close').click()");
+  await body('이어서 학습');
+  assert.equal(await evaluate("document.querySelectorAll('.daily-size button').length"), 0);
   await level('N5');
-  await body('N5 · 단어 칸');
+  await click('10개');
+
   await click('기록');
   await body('아직 마친 학습이 없어요');
   await click('학습');
@@ -278,14 +319,8 @@ try {
   await nextAnswer();
   await body('파랑, 파란색');
   assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
-  await click('앱 키보드 열기');
-  await body('히라가나');
-  assert.equal(await evaluate("document.querySelector('#rail-answer').inputMode"), 'none');
-  await click('가타카나');
-  await tapKana('ア');
-  await until('App kana did not insert ア', () => evaluate("document.querySelector('#rail-answer').value === 'ア'"));
-  await tapKana('オ');
-  await until('App kana did not insert オ', () => evaluate("document.querySelector('#rail-answer').value === 'アオ'"));
+  assert.equal(await evaluate("document.querySelector('.answer-input-head button')"), null);
+  await typeText('rail-answer', 'アオ');
   await click('정답 확인');
   await body('정답이에요!');
   await click('한자 상세 보기');
@@ -466,7 +501,7 @@ try {
   const pendingN4 = await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N4')).state.daily.session");
   assert.deepEqual(pendingN4.reviewIds, []);
   assert.ok(pendingN4.newIds.every(id => !savedN4.learned[id]));
-  console.log('Chromium production smoke passed: 320/390/430/1280/1440 layouts; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling and optional kana pad; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued; second tests only for first-pass misses, hidden schedules, no repeated retries, 30-card completion and daily integration.');
+  console.log('Chromium production smoke passed: 320/390/430/1280/1440 layouts; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling, configured kana pad and auto-conversion, 50-question and 50-card sessions; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued; second tests only for first-pass misses, hidden schedules, no repeated retries, 30-card completion and daily integration.');
 } finally {
   ws?.close();
   browser.kill();

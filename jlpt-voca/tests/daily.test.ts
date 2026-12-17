@@ -74,13 +74,13 @@ test('local calendar date does not depend on ISO UTC offset', () => {
 
 test('review eligibility does not suppress new cards, and an empty day does not write', () => {
   const already = { ...emptyProgress(), learned: { '約束': true } };
-  const plan = dailyPlan(already, words, d1, () => false);
+  const plan = dailyPlan(already, words, d1);
   assert.deepEqual(plan.newIds, ['予定']);
   assert.deepEqual(plan.reviewIds, []);
-  const p = advanceDailyNew(beginDaily(already, words, d1, () => false), d1);
-  assert.equal(dailyPlan(p, words, d1, () => false), session(p));
-  assert.equal(dailyPlan(p, words, d2, () => false).finished, true);
-  assert.equal(beginDaily(p, words, d2, () => false), p);
+  const p = advanceDailyNew(beginDaily(already, words, d1), d1);
+  assert.equal(dailyPlan(p, words, d1), session(p));
+  assert.equal(dailyPlan(p, words, d2).finished, true);
+  assert.equal(beginDaily(p, words, d2), p);
 });
 
 test('known on first pass never enters the automatic review queue', () => {
@@ -147,4 +147,17 @@ test('remembering an existing card outside a review never erases or grants maste
     assert.equal(nextRecall(card, d2, true, false).step, step);
     assert.equal(nextRecall(card, d2, false, false).step, 0);
   }
+});
+
+test('user-chosen session size is bounded by available words and fixed once started', () => {
+  const all = Array.from({ length: 70 }, (_, i) => word(String(i)));
+  for (const count of [10, 20, 30, 50] as const) {
+    assert.equal(dailyPlan(emptyProgress(), all, d1, count).newIds.length, count);
+  }
+  assert.equal(dailyPlan(emptyProgress(), all.slice(0, 7), d1, 50).newIds.length, 7);
+  const started = beginDaily(emptyProgress(), all, d1, 50);
+  const paused = advanceDailyNew(started, d1, true);
+  assert.equal(beginDaily(paused, all, d2, 20), paused);
+  assert.equal(session(paused).newIds.length, 50);
+  assert.equal(session(paused).newIndex, 1);
 });

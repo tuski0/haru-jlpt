@@ -339,3 +339,28 @@ body:has(.use-kana-pad) .source-footer { display: none; }
   .choice-grid { gap: 4px; }
   .choice-grid button { font-size: 12px; }
 }
+.daily-size { margin: 14px 0 0; }
+.daily-size + .mission-progress { margin-top: 13px; }
+.rail-meter:has(.rail-meter-continuous) { background: #edeaf2; border-radius: 4px; overflow: hidden; gap: 0; }
+.rail-meter-continuous { flex: none; display: block; height: 100%; background: #7156d5; border-radius: 4px; }
+.settings-trigger { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 5px;
+  border: 1px solid var(--line); border-radius: 11px; background: #fff; color: var(--violet-dark); }
+.settings-trigger:hover { background: var(--lavender); }
+.input-settings { max-width: min(465px, calc(100vw - 28px)); width: 100%; border: 1px solid var(--line);
+  border-radius: 18px; padding: 0; color: var(--ink); background: #fff; box-shadow: 0 18px 52px #24213633; }
+.input-settings::backdrop { background: #27223955; }
+.input-settings > section { padding: 16px; }
+.settings-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.settings-heading p, .settings-heading h2 { margin: 0; }
+.settings-heading p { font-size: 13px; color: var(--muted); }
+.settings-option { display: flex; align-items: center; min-height: 66px; gap: 10px; justify-content: space-between;
+  border-top: 1px solid var(--line); padding: 8px 0; cursor: pointer; }
+.settings-option b, .settings-option small { display: block; }
+.settings-option small, .settings-note { color: var(--muted); font-size: 13px; }
+.settings-option input { flex: none; width: 20px; height: 20px; margin: 10px; accent-color: var(--violet); }
+.settings-note { margin-bottom: 0; }
+@media (max-width: 370px) {
+  .rail-tools { gap: 4px; }
+  .rail-tools .mode-badge { display: none; }
+  .choice-grid.compact button { padding-inline: 3px; }
+}

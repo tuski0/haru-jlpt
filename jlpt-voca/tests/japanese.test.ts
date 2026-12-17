@@ -63,3 +63,12 @@ test('reading grade accepts romaji only when the generated reading matches the s
   assert.equal(gradeJapanese(word, '開ける', 'reading').correct, false);
   assert.equal(gradeJapanese(word, '開ける', 'spelling').correct, true);
 });
+
+
+test('turning off automatic conversion accepts kana but not romanized input', () => {
+  const target: Word = { id: 'au', w: '会う', r: 'あう', readings: ['あう'], ko: '만나다', levels: ['N5'], order: { N5: 1 } };
+  assert.equal(gradeJapanese(target, 'au', 'reading', false).correct, false);
+  assert.equal(gradeJapanese(target, 'あう', 'reading', false).correct, true);
+  assert.equal(gradeJapanese(target, 'アウ', 'reading', false).correct, true);
+  assert.equal(gradeJapanese(target, 'au', 'reading', true).correct, true);
+});

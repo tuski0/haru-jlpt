@@ -18,5 +18,5 @@ export async function POST(request: Request) {
   if (!isAnswerMode(mode)) return Response.json({ error: '지원하지 않는 채점 방식입니다.' }, { status: 400 });
   const word = [...data.words, ...archive.words as Word[]].find(item => item.id === body.id);
   if (!word) return Response.json({ error: '단어를 찾을 수 없습니다.' }, { status: 404 });
-  return Response.json(gradeJapanese(word, body.answer, mode));
+  return Response.json(gradeJapanese(word, body.answer, mode, body.romaji !== false));
 }
