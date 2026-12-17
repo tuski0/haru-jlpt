@@ -18,6 +18,7 @@ export type DailySession = {
 };
 export type DailyResult = { day: string; fresh: number; reviewed: number; correct: number };
 export type DailyProgress = Progress & {
+  batchCatalogVersion?: 2;
   daily?: {
     cards: Record<string, DailyCard>;
     session: DailySession | null;

@@ -10,6 +10,7 @@ import KanjiDetails from './kanji-details';
 type DailyProps = {
   level: string;
   words: Word[];
+  archivedWords?: Word[];
   progress: DailyProgress;
   busy: boolean;
   canReview: (id: string) => boolean;
@@ -36,7 +37,7 @@ function RouteStamp({ complete = false }: { complete?: boolean }) {
   </span>;
 }
 
-export default function RailDaily({ level, words, progress, busy, canReview, mutate, checkAnswer, onFocus }: DailyProps) {
+export default function RailDaily({ level, words, archivedWords, progress, busy, canReview, mutate, checkAnswer, onFocus }: DailyProps) {
   const [open, setOpen] = useState(false);
   const [showMisses, setShowMisses] = useState(false);
   const [revealed, setRevealed] = useState(false);
@@ -44,7 +45,7 @@ export default function RailDaily({ level, words, progress, busy, canReview, mut
   const day = localDay();
   const active = progress.daily?.session;
   const plan = dailyPlan(progress, words, day, canReview);
-  const wordsById = useMemo(() => new Map(words.map(word => [word.id, word])), [words]);
+  const wordsById = useMemo(() => new Map([...(archivedWords ?? []), ...words].map(word => [word.id, word])), [words, archivedWords]);
   const total = plan.newIds.length + plan.reviewIds.length;
   const done = plan.newIndex + plan.reviewIndex;
   const newWord = active && wordsById.get(active.newIds[active.newIndex]);

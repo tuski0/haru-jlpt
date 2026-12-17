@@ -3,6 +3,9 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import data from '../jlpt-words.json';
+import archive from '../archived-words.json';
+import catalogHistory from '../catalog-history.json';
+import { catalogBatchIds, catalogDailyWords, carryCatalogAliases } from '../lib/catalog';
 import { activeQuizIds, applyGrade, classifyWord, emptyProgress, type Grade } from '../lib/progress';
 import { questionHint, wordsForLevel, type Level, type Word } from '../lib/vocabulary';
 
@@ -21,7 +24,9 @@ const tabs = [
   { id: 'history', label: '기록', icon: 'history' },
 ] as const;
 const levels: Level[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
-const wordsById = new Map(data.words.map(word => [word.id, word]));
+const archivedWords: Word[] = archive.words;
+const wordsById = new Map<string, Word>([...archivedWords, ...data.words].map(word => [word.id, word]));
+const activeIds: ReadonlySet<string> = new Set(data.words.map(word => word.id));
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const client = url && key ? createClient(url, key) : null;
@@ -183,6 +188,8 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
   const mutation = useRef(false);
   const userId = session?.user.id;
   const levelWords = useMemo(() => wordsForLevel(data.words, level), [level]);
+  const dailyWords = useMemo(() => catalogDailyWords(levelWords, catalogHistory.deferred), [levelWords]);
+  const archiveForLevel = useMemo(() => archivedWords.filter(word => word.levels.includes(level)), [level]);
   const hints = useMemo(
     () => new Map(levelWords.map(word => [word.id, questionHint(word, levelWords)])),
     [levelWords],
@@ -191,7 +198,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
   useEffect(() => {
     let active = true;
     if (!client || !userId) {
-      try { setRecord({ state: readLocalProgress(level), version: null }); }
+      try { setRecord({ state: carryCatalogAliases(readLocalProgress(level), catalogHistory.aliases), version: null }); }
       catch { setError('이 브라우저의 학습 기록을 불러오지 못했어요. 저장 권한을 확인해 주세요.'); }
       return;
     }
@@ -200,7 +207,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
       .then(({ data, error }) => {
         if (!active) return;
         if (error) setError('저장된 학습 기록을 불러오지 못했습니다.');
-        else setRecord({ state: { ...emptyProgress(), ...data?.state }, version: data?.version ?? null });
+        else setRecord({ state: carryCatalogAliases({ ...emptyProgress(), ...data?.state }, catalogHistory.aliases), version: data?.version ?? null });
       });
     return () => { active = false; };
   }, [client, userId, level, loadKey]);
@@ -221,7 +228,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
     onBusyChange(true);
     setError('');
     try {
-      const next = await getNext();
+      const next = carryCatalogAliases(await getNext(), catalogHistory.aliases);
       if (next === record.state) return true;
       if (!client || !userId) {
         writeLocalProgress(level, next);
@@ -261,7 +268,9 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
   const quiz = progress.quiz;
   const quizIds = quiz ? activeQuizIds(quiz) : [];
   const quizWord = quiz && wordsById.get(quizIds[quiz.index]);
-  const batchWords = levelWords.slice(progress.batch * 30, (progress.batch + 1) * 30);
+  const preserveOpenedBatch = progress.phase === 'learn' && progress.batchCatalogVersion !== 2;
+  const batchWords = catalogBatchIds(catalogHistory, level, progress.batch, activeIds, preserveOpenedBatch)
+    .flatMap(id => { const word = wordsById.get(id); return word ? [word] : []; });
   const learning = progress.phase === 'learn';
   const current = learning ? batchWords[progress.position] : wordsById.get(progress.review[progress.reviewIndex]);
   const difficult = levelWords.filter(word => progress.difficult[word.id]);
@@ -330,7 +339,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
     <>
       {error && <div className="message error" role="alert">{error}{clash && <button className="link" onClick={reloadProgress}>최신 기록 불러오기</button>}</div>}
       {notice && <div className="message" role="status">{notice}<button className="link" onClick={() => setNotice('')}>닫기</button></div>}
-      {tab === 'daily' ? <RailDaily level={level} words={levelWords} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} /> : tab === 'library' ? <RailLibrary level={level} words={levelWords} onBatch={onBatch} /> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} /> : !batchPaused && (feedback || quizWord) ? (
+      {tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} /> : tab === 'library' ? <RailLibrary level={level} words={levelWords} onBatch={onBatch} /> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} /> : !batchPaused && (feedback || quizWord) ? (
         <RailBatchQuiz word={quizWord} feedback={feedback} index={quiz?.index ?? 0} count={quizIds.length} round={quiz?.round ?? 0}
           hint={hint} busy={disabled} onFocus={onFocus} onPause={() => {
             if (!quiz) { setFeedback(undefined); setNotice('테스트를 마쳤습니다.'); }
@@ -383,7 +392,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
             <p className="muted">읽기와 뜻을 카드로 익혀요. 답을 입력하는 연습은 아래 테스트에서 할 수 있어요.</p>
             <button disabled={disabled || Boolean(quiz) || (!batchWords.length && progress.phase === 'home')} onClick={() => {
               if (progress.phase !== 'home') setBatchPaused(false);
-              else void mutate(() => ({ ...progress, phase: 'learn' })).then(saved => { if (saved) setBatchPaused(false); });
+              else void mutate(() => ({ ...progress, phase: 'learn', batchCatalogVersion: 2 })).then(saved => { if (saved) setBatchPaused(false); });
             }}>
               {progress.phase !== 'home' ? '이어서 카드 학습' : batchWords.length ? '카드 학습 시작' : '모든 단어 학습 완료'}
             </button>
@@ -401,7 +410,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
             {progress.pending.length ? <div className="batchlist">
               {progress.pending.map(batch => (
                 <button className="secondary" disabled={disabled || Boolean(quiz)} key={batch} onClick={() => startQuiz(
-                  levelWords.slice(batch * 30, (batch + 1) * 30).map(word => word.id), batch,
+                  catalogBatchIds(catalogHistory, level, batch, activeIds), batch,
                 )}>{batch + 1}번째 묶음 테스트</button>
               ))}
             </div> : <p className="muted">카드 학습을 마친 묶음은 여기서 입력 테스트를 할 수 있어요.</p>}
