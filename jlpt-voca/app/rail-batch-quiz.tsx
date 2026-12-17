@@ -7,6 +7,7 @@ import KanjiDetails from './kanji-details';
 import { Meter, RailIcon } from './rail-design';
 
 export type BatchFeedback = {
+  title: string;
   grade: Grade;
   word: Word;
   mode: AnswerMode;
@@ -15,7 +16,8 @@ export type BatchFeedback = {
   round: number;
 };
 
-export default function RailBatchQuiz({ word, feedback, index, count, round, hint, busy, onFocus, onPause, onSubmit, onNext }: {
+export default function RailBatchQuiz({ title, word, feedback, index, count, round, hint, busy, onFocus, onPause, onSubmit, onNext }: {
+  title: string;
   word?: Word | false | null;
   feedback?: BatchFeedback;
   index: number;
@@ -56,15 +58,15 @@ export default function RailBatchQuiz({ word, feedback, index, count, round, hin
 
   if (!prompt) return null;
 
-  return <section className={['lesson-screen quiz-screen batch-quiz', answer.classNames].filter(Boolean).join(' ')} style={answer.style} aria-label="30개 묶음 입력 테스트">
+  return <section className={['lesson-screen quiz-screen batch-quiz', answer.classNames].filter(Boolean).join(' ')} style={answer.style} aria-label={title}>
     <div className="lesson-top">
-      <button className="lesson-close" disabled={busy} aria-label="테스트를 잠시 멈추고 묶음으로 돌아가기" onClick={onPause}><RailIcon name="close" /></button>
+      <button className="lesson-close" disabled={busy} aria-label="테스트를 잠시 멈추고 메뉴로 돌아가기" onClick={onPause}><RailIcon name="close" /></button>
       <Meter value={activeIndex + (feedback ? 1 : 0)} total={steps} />
       <strong>{activeIndex + 1} / {steps}</strong>
     </div>
     <div className="lesson-content">
       <div className="quiz-meta">
-        <div className="lesson-type is-quiz"><RailIcon name="quiz" /> {activeRound ? '오답 다시 풀기' : '30개 묶음 입력 테스트'}</div>
+        <div className="lesson-type is-quiz"><RailIcon name="quiz" /> {activeRound ? '오답 다시 풀기' : title}</div>
         {!feedback && <QuizModePicker answer={answer} />}
       </div>
       <div className="lesson-prompt">

@@ -3,7 +3,10 @@ import { localDay, recordBatchFirstPass, scheduleBatchRecall, type DailyProgress
 export type Grade = { correct: boolean; answer: string };
 type Attempt = Grade & { id: string; input: string; round: number };
 
+export type TestResult = { day: string; correct: number; total: number };
+
 export type Quiz = {
+  kind?: 'practice' | 'batch';
   ids: string[];
   index: number;
   wrong: string[];
@@ -21,6 +24,7 @@ export type Progress = {
   reviewIndex: number;
   pending: number[];
   quiz: Quiz | null;
+  tests?: TestResult[];
 };
 
 export function emptyProgress(): Progress {
@@ -73,13 +77,16 @@ export function applyGrade(progress: DailyProgress, input: string, grade: Grade,
   const id = ids[quiz.index];
   if (!id) return progress;
   const hasSchedule = Boolean(progress.daily?.cards[id]);
-  const next = scheduleBatchRecall(progress, id, day, grade.correct, hasSchedule,
+  const next = quiz.kind === 'practice' ? { ...progress } : scheduleBatchRecall(progress, id, day, grade.correct, hasSchedule,
     hasSchedule || Boolean(progress.difficult[id]) || !grade.correct);
   const index = quiz.index + 1;
+  const attempts = [...(quiz.attempts ?? []), { id, input, round: quiz.round, ...grade }];
   next.quiz = index >= ids.length ? null : {
-    ...quiz, index,
-    attempts: [...(quiz.attempts ?? []), { id, input, round: quiz.round, ...grade }],
+    ...quiz, index, attempts,
     wrong: !grade.correct && quiz.round === 0 ? [...quiz.wrong, id] : quiz.wrong,
   };
+  if (!next.quiz && quiz.kind) next.tests = [...(progress.tests ?? []), {
+    day, correct: attempts.filter(attempt => attempt.correct).length, total: ids.length,
+  }].slice(-50);
   return next;
 }

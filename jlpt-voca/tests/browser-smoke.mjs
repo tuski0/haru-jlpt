@@ -74,10 +74,21 @@ try {
     return true;
   })()`));
   const lessonCount = text => until(`Expected study progress ${text}`, () => evaluate(`document.querySelector('.lesson-top strong')?.innerText === ${JSON.stringify(text)}`));
-  const level = target => evaluate(`(() => {
-    const select = document.querySelector('select[aria-label="목표 급수"]');
-    select.value = ${JSON.stringify(target)}; select.dispatchEvent(new Event('change', { bubbles: true }));
-  })()`);
+  const level = async target => {
+    await click('목표 급수');
+    await until('Target grade button is missing', () => evaluate(`(() => {
+      const button = [...document.querySelectorAll('.grade-options button')].find(node => node.querySelector('b').innerText === ${JSON.stringify(target)});
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`));
+  };
+  const enterTest = () => until('No independent test tab', () => evaluate(`(() => {
+    const button = [...document.querySelectorAll('.rail-nav button')].find(node => node.innerText.trim() === '테스트');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`));
 
   const typeText = (id, value) => evaluate(`(() => {
     const input = document.getElementById(${JSON.stringify(id)});
@@ -119,8 +130,32 @@ try {
     await changeViewport(390, 844);
   }
   await verifyResponsiveAction('.mission-card .app-primary');
+  await enterTest();
+  await body('출제 범위');
+  await verifyResponsiveAction('.test-setup .app-primary');
+  await click('20문항');
+  await click('테스트 시작 · 20문항');
+  await body('N5 타이핑 테스트');
+  await lessonCount('1 / 20');
+  await click('모르겠어요');
+  await body('정답을 확인해 보세요.');
+  await nextAnswer();
+  assert.equal(await evaluate("Object.keys(JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N5')).state.learned).length"), 0);
+  await evaluate("document.querySelector('.batch-quiz .lesson-close').click()");
+  await body('풀던 테스트');
+  await call('Page.reload');
+  await body('오늘의 학습');
+  await enterTest();
+  await click('이어서 테스트');
+  await lessonCount('2 / 20');
+  await evaluate("document.querySelector('.batch-quiz .lesson-close').click()");
+  await body('풀던 테스트');
   await click('단어장');
-  await body('단어 검색');
+  await body('학습한 단어');
+  await click('학습한 단어');
+  await body('이 조건에 해당하는 단어가 아직 없어요.');
+  await click('전체');
+
   assert.equal(await evaluate("document.querySelector('a[href=\"https://tuski0.github.io/haru-jlpt/\"]') !== null"), true);
   await evaluate(`(() => {
     const input = document.getElementById('rail-word-search');
@@ -311,7 +346,8 @@ try {
   const enterBatch = async () => { await click('단어장'); await click('30개 묶음 학습'); };
   await call('Page.reload');
   await body('오늘의 학습');
-  await enterBatch();
+  await enterTest();
+  await click('이어서 테스트');
   await body('30개 묶음 입력 테스트');
   await body('만나다');
   assert.deepEqual((await readSaved()).quiz.attempts, [oldAttempt]);
@@ -340,11 +376,12 @@ try {
   assert.deepEqual(resumedBatch.attempts[1], { id: oldIds[1], input: 'au', round: 0, correct: true, answer: 'あう' });
 
   await call('Page.reload');
-  await body('오늘의 학습'); await enterBatch();
+  await body('오늘의 학습'); await enterTest();
+  await click('이어서 테스트');
   await body('파랑, 파란색');
   await evaluate("document.querySelector('.batch-quiz .lesson-close').click()");
-  await body('풀던 입력 테스트');
-  await click('이어서 입력 테스트');
+  await body('풀던 테스트');
+  await click('이어서 테스트');
   await body('파랑, 파란색');
   await click('표기');
   assert.equal(await evaluate("document.querySelector('.batch-quiz .quiz-modes button[aria-pressed=true]').innerText"), '표기');
@@ -356,11 +393,14 @@ try {
   assert.equal((await readSaved()).quiz, null);
 
   // A newly started input test must not replace an unfinished card-learning phase.
+  await enterBatch();
   await click('카드 학습 시작');
   await body('카드 학습 단계예요');
   assert.equal(await evaluate("document.querySelector('#rail-answer')"), null);
-  await click('이미 학습한 단어 입력 연습');
-  await body('30개 묶음 입력 테스트');
+  await click('테스트 탭으로');
+  await click('학습한 단어');
+  await click('테스트 시작');
+  await body('N5 타이핑 테스트');
   assert.equal(await evaluate("document.querySelector('.batch-quiz .quiz-modes button[aria-pressed=true]').innerText"), '읽기');
   assert.equal((await readSaved()).quiz.index, 0);
   assert.equal((await readSaved()).phase, 'learn');
@@ -378,19 +418,21 @@ try {
     await noSchedule();
     await nextAnswer();
   }
-  await body('카드 학습 단계예요');
+  await body('최근 테스트 결과');
   const stateAfterBatch = await readSaved();
   assert.equal(stateAfterBatch.quiz, null);
   assert.equal(stateAfterBatch.phase, 'learn');
   assert.equal(stateAfterBatch.position, 0);
   assert.deepEqual(stateAfterBatch.daily.session, dailyBeforeBatch.session);
   assert.deepEqual(stateAfterBatch.daily.history, dailyBeforeBatch.history);
-  for (const id of firstQuiz.ids.slice(0, 1)) {
-    assert.equal(stateAfterBatch.daily.cards[id].due, plusDays(completed.session.day, 1));
-  }
+  assert.deepEqual(stateAfterBatch.daily.cards, dailyBeforeBatch.cards);
+  assert.equal(stateAfterBatch.tests.at(-1).correct, firstQuiz.ids.length - 1);
+  await click('기록');
+  await body('타이핑 테스트');
 
   await level('N4');
-  await body('학습한 묶음 테스트');
+  await enterBatch();
+  await body('30개 묶음');
   await click('카드 학습 시작');
   // N4's original batch 1 has 29 active entries after reviewed deduplication.
   const n4BatchLength = 29;
@@ -399,7 +441,8 @@ try {
     await click('읽기·뜻 보기');
     await click(i === 0 ? hard : easy);
   }
-  await body('1번째 묶음 2차 테스트 (1개)');
+  await click('묶음 2차 테스트 보기');
+  await body('1번째 묶음 2차 테스트');
   const savedN4 = await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N4')).state");
   assert.equal(savedN4.phase, 'home');
   assert.deepEqual(savedN4.review, []);

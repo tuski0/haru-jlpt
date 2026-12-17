@@ -1,6 +1,8 @@
 export const legacyUrl = 'https://tuski0.github.io/haru-jlpt/';
 
 const icons: Record<string, string> = {
+  chevron: 'm6 9 6 6 6-6',
+  search: 'M20 20l-4.5-4.5m2-5A6.5 6.5 0 1 1 4.5 10.5a6.5 6.5 0 0 1 13 0',
   home: 'M3 10l9-7 9 7v11h-6v-7H9v7H3Z',
   history: 'M3 20H21M5 16v-5m7 5V5m7 11V8',
   train: 'M5 4h14v13H5zM8 17l-2 4m10-4 2 4M5 11h14M8 14h.01M16 14h.01',

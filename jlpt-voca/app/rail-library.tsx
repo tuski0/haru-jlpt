@@ -12,41 +12,52 @@ const normalizeSearch = (value: string) => value
   .toLowerCase()
   .trim();
 
-export function RailLibrary({ level, words, onBatch }: { level: Level; words: Word[]; onBatch: () => void }) {
+const filters = [
+  { id: 'all', label: '전체' }, { id: 'learned', label: '학습한 단어' }, { id: 'difficult', label: '어려운 단어' },
+] as const;
+
+export function RailLibrary({ level, words, progress, onBatch }: { level: Level; words: Word[]; progress: DailyProgress; onBatch: () => void }) {
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<(typeof filters)[number]['id']>('all');
   const [visible, setVisible] = useState(PAGE_SIZE);
   const needle = normalizeSearch(query);
-  const results = useMemo(() => needle
-    ? words.filter(word => [word.w, word.r, word.ko].some(field => normalizeSearch(field).includes(needle)))
-    : words, [words, needle]);
+  const results = useMemo(() => words.filter(word => {
+    const card = progress.daily?.cards[word.id];
+    if (filter === 'learned' && !card && !progress.learned[word.id]) return false;
+    if (filter === 'difficult' && !card?.marked && !progress.difficult[word.id]) return false;
+    return !needle || [word.w, word.r, word.ko, ...(word.spellings ?? []), ...(word.readings ?? [])]
+      .some(field => normalizeSearch(field).includes(needle));
+  }), [filter, needle, progress, words]);
 
   return <div className="rail-library">
-    <header className="view-intro">
-      <span>{level} · 단어 칸</span>
+    <header className="view-intro workspace-intro">
+      <span className="workspace-label"><RailIcon name="book" /> {level} · 단어 칸</span>
       <h1>단어장</h1>
-      <p>일본어 단어, 읽기 또는 한국어 뜻으로 찾아보세요.</p>
     </header>
-    <section className="app-sheet word-list" aria-labelledby="rail-words-heading">
-      <label htmlFor="rail-word-search" id="rail-words-heading">단어 검색</label>
-      <input id="rail-word-search" type="search" value={query} placeholder="예: 約束, やくそく, 약속" onChange={event => {
-        setQuery(event.target.value);
-        setVisible(PAGE_SIZE);
-      }} />
-      <p role="status">{results.length.toLocaleString('ko-KR')}개{needle ? ' 검색 결과' : ' 단어'}{results.length > visible ? ` · ${visible}개 표시` : ''}</p>
-    </section>
-    {!needle && <section className="app-sheet shelf-shortcuts" aria-label="다른 학습 방식">
-      <button type="button" onClick={onBatch}><RailIcon name="layers" /><span><strong>30개 묶음 학습</strong><small>정해진 순서로 묶음 학습과 테스트를 이용해요</small></span><RailIcon name="arrow" /></button>
-      <a href={legacyUrl} target="_blank" rel="noopener noreferrer"><RailIcon name="external" /><span><strong>기존 단어장 열기</strong><small>50·100개 세트 · 사전 검색 · Gemini 분석 · 설정·백업</small></span></a>
-    </section>}
-    <section className="app-sheet word-list" aria-label="단어 목록">
-      {results.length ? <ul>
-        {results.slice(0, visible).map(word => <li className="shelf-row" key={word.id}>
-            <div><strong lang="ja">{word.w}</strong><small lang="ja">{word.r}</small></div>
-            <span>{word.ko}</span>
+    <section className="app-sheet word-shelf" aria-label="단어 검색과 목록">
+      <div className="shelf-tools">
+        <label htmlFor="rail-word-search"><RailIcon name="search" /><span className="visually-hidden">단어 검색</span></label>
+        <input id="rail-word-search" type="search" value={query} placeholder="일본어 · 읽기 · 한국어 뜻" onChange={event => {
+          setQuery(event.target.value);
+          setVisible(PAGE_SIZE);
+        }} />
+      </div>
+      <div className="filter-chips" role="group" aria-label="학습 상태">
+        {filters.map(item => <button type="button" key={item.id} aria-pressed={filter === item.id} onClick={() => {
+          setFilter(item.id); setVisible(PAGE_SIZE);
+        }}>{item.label}</button>)}
+      </div>
+      <div className="shelf-count" role="status">{results.length.toLocaleString('ko-KR')}개 {needle ? '검색 결과' : '단어'}</div>
+      {results.length ? <ul className="new-shelf-list" aria-label="단어 목록">
+        {results.slice(0, visible).map(word => <li className="shelf-row shelf-word" key={word.id}>
+          <div><strong lang="ja">{word.w}</strong>{word.r !== word.w && <small lang="ja">{word.r}</small>}</div>
+          <span>{word.ko}</span>
         </li>)}
-      </ul> : <p>검색 결과가 없어요. 다른 단어나 읽기로 찾아보세요.</p>}
-      {visible < results.length && <button type="button" className="rail-secondary" onClick={() => setVisible(n => n + PAGE_SIZE)}>단어 더 보기</button>}
+      </ul> : <p className="shelf-empty">{needle ? '검색 결과가 없어요. 다른 단어나 읽기로 찾아보세요.' : '이 조건에 해당하는 단어가 아직 없어요.'}</p>}
+      {visible < results.length && <button type="button" className="rail-secondary shelf-more" onClick={() => setVisible(n => n + PAGE_SIZE)}>단어 더 보기</button>}
     </section>
+    <div className="shelf-extras"><button type="button" className="app-text-btn" onClick={onBatch}>30개 묶음 학습</button>
+      <a href={legacyUrl} target="_blank" rel="noopener noreferrer">기존 단어장</a></div>
   </div>;
 }
 
@@ -77,6 +88,12 @@ export function RailHistory({ level, words, progress }: { level: Level; words: W
       </dl>
       <p>간격을 두고 세 번 복습에 성공하면 ‘암기 완료’로 기록돼요.</p>
     </section>
+    {!!progress.tests?.length && <section className="app-sheet" aria-labelledby="recent-tests">
+      <h2 id="recent-tests">타이핑 테스트</h2>
+      <ul className="history-list">{progress.tests.slice(-5).reverse().map((test, index) =>
+        <li className="shelf-row" key={index}><time dateTime={test.day}>{formatDay(test.day)}</time><span>{test.correct} / {test.total} 정답</span></li>
+      )}</ul>
+    </section>}
     <section className="app-sheet" aria-labelledby="rail-recent-heading">
       <h2 id="rail-recent-heading">최근 학습</h2>
       {recent.length ? <ul className="history-list">

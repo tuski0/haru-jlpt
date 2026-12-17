@@ -100,3 +100,17 @@ test('correct optional practice of an already known word creates no schedule', (
   assert.equal(graded.daily, undefined);
   assert.deepEqual(graded.pending, []);
 });
+
+test('standalone tests start cold and save a score without altering daily progress', () => {
+  const daily = { cards: {}, session: null, history: [] };
+  const original = { ...emptyProgress(), daily, quiz: { ...quiz(), kind: 'practice' as const } };
+  const partial = applyGrade(original, 'unknown', miss, day);
+  assert.equal(partial.daily, daily);
+  assert.equal(partial.quiz?.index, 1);
+  const done = applyGrade(partial, '弐', right, day);
+  assert.equal(done.daily, daily);
+  assert.deepEqual(done.learned, {});
+  assert.deepEqual(done.difficult, {});
+  assert.equal(done.quiz, null);
+  assert.deepEqual(done.tests, [{ day, correct: 1, total: 2 }]);
+});
