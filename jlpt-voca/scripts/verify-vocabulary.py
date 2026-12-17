@@ -1,5 +1,5 @@
 """Independent client-side checks of the generated vocabulary artifacts.
-Run python3 verify_vocabulary.py ORIGINAL.json OUTPUT_DIR
+Run python3 verify-vocabulary.py ORIGINAL.json OUTPUT_DIR
 """
 from collections import Counter
 import json
@@ -117,7 +117,7 @@ if __name__=='__main__':
     source,out=map(Path,sys.argv[1:])
     check(source,out)
     with TemporaryDirectory() as folder:
-        subprocess.run([sys.executable,str(Path(__file__).with_name('clean_vocabulary.py')),str(source),folder],check=True,stdout=subprocess.DEVNULL)
+        subprocess.run([sys.executable,str(Path(__file__).with_name('clean-vocabulary.py')),str(source),folder],check=True,stdout=subprocess.DEVNULL)
         for generated in Path(folder).glob('*.json'):
             assert generated.read_bytes()==(out/generated.name).read_bytes(),generated
         print('PASS: generator reproduced all five files byte-for-byte.')

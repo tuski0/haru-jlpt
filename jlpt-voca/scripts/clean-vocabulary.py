@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build the finite, reviewed Haru JLPT vocabulary patch. Python 3.9+, no network.
-Usage: python3 clean_vocabulary.py PATH/TO/ORIGINAL.json OUTPUT_DIR
+Usage: python3 clean-vocabulary.py PATH/TO/ORIGINAL.json OUTPUT_DIR
 Original SHA-256 is pinned: never reuse row numbers against a different export.
 """
 import argparse
