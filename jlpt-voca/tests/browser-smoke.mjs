@@ -429,8 +429,10 @@ try {
   await level('N4');
   await body('학습한 묶음 테스트');
   await click('카드 학습 시작');
-  for (let i = 0; i < 30; i++) {
-    await body(`${i + 1} / 30`);
+  // N4's original batch 1 has 29 active entries after reviewed deduplication.
+  const n4BatchLength = 29;
+  for (let i = 0; i < n4BatchLength; i++) {
+    await body(`${i + 1} / ${n4BatchLength}`);
     await click('읽기·뜻 보기');
     await click(i === 0 ? hard : easy);
   }
@@ -440,7 +442,7 @@ try {
   assert.deepEqual(savedN4.review, []);
   const marked = Object.values(savedN4.daily.cards);
   assert.equal(marked.filter(c => c.due === plusDays(completed.session.day, 1)).length, 1);
-  assert.equal(marked.filter(c => c.due === plusDays(completed.session.day, 3)).length, 29);
+  assert.equal(marked.filter(c => c.due === plusDays(completed.session.day, 3)).length, n4BatchLength - 1);
   await click('학습');
   await body('오늘의 학습');
   await click('학습 시작');
