@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import type { AnswerMode } from '../lib/japanese';
+import RecallActions from './recall-actions';
+import type { DailyCard } from '../lib/spacing';
 import type { Grade } from '../lib/progress';
 import type { Word } from '../lib/vocabulary';
 import { QuizAnswerForm, QuizModePicker, useJapaneseQuizInput } from './japanese-quiz-input';
@@ -15,9 +17,10 @@ export type BatchFeedback = {
   round: number;
 };
 
-export default function RailBatchQuiz({ word, feedback, index, count, round, hint, busy, onFocus, onPause, onSubmit, onNext }: {
+export default function RailBatchQuiz({ word, feedback, card, index, count, round, hint, busy, onFocus, onPause, onSubmit, onNext }: {
   word?: Word | false | null;
   feedback?: BatchFeedback;
+  card?: DailyCard;
   index: number;
   count: number;
   round: number;
@@ -25,8 +28,8 @@ export default function RailBatchQuiz({ word, feedback, index, count, round, hin
   busy: boolean;
   onFocus: (active: boolean) => void;
   onPause: () => void;
-  onSubmit: (input: string, mode: AnswerMode) => void;
-  onNext: () => void;
+  onSubmit: (input: string, mode: AnswerMode, skip?: boolean) => void;
+  onNext: (remembered: boolean) => void;
 }) {
   const prompt = feedback?.word ?? word;
   const answer = useJapaneseQuizInput(word, Boolean(word && !feedback), busy);
@@ -78,15 +81,15 @@ export default function RailBatchQuiz({ word, feedback, index, count, round, hin
       {feedback ? <>
         <div className="answer-note" role="status">
           <span className="answer-symbol"><RailIcon name={feedback.grade.correct ? 'check' : 'repeat'} /></span>
-          <div><b>{feedback.grade.correct ? '정답이에요!' : '다시 기억해 봐요'}</b><p><strong lang="ja">{feedback.grade.answer}</strong>
+          <div><b>{feedback.grade.correct ? '정답이에요!' : '정답을 확인해 보세요.'}</b><p><strong lang="ja">{feedback.grade.answer}</strong>
             {feedback.mode === 'reading' && feedback.grade.answer !== prompt.w && <span lang="ja">{prompt.w}</span>}
           </p></div>
         </div>
-        <div className="lesson-actions"><button className="app-primary" onClick={() => {
+        <RecallActions busy={busy} card={card} graded={feedback.grade.correct} onRate={remembered => {
           answer.reset();
-          onNext();
-        }}>{word ? '다음 문항' : '테스트 마치기'} <RailIcon name="arrow" /></button></div>
-      </> : <QuizAnswerForm answer={answer} onGrade={onSubmit} />}
+          onNext(remembered);
+        }} />
+      </> : <QuizAnswerForm answer={answer} onGrade={onSubmit} onSkip={() => onSubmit('', answer.mode, true)} />}
     </div>
   </section>;
 }

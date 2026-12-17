@@ -1,40 +1,94 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { activeQuizIds, applyGrade, classifyWord, emptyProgress } from '../lib/progress.ts';
+import { advanceDailyNew, beginDaily, dailyPlan, gradeDaily } from '../lib/daily.ts';
+import type { Word } from '../lib/vocabulary.ts';
 
-test('the final word in a short batch queues one test and only unknown words for review', () => {
-  const words = ['one', 'two'];
-  const state = { ...emptyProgress(), phase: 'learn' as const };
-  const first = classifyWord(state, words, false);
+const ids = ['one', 'two'];
+const list: Word[] = ids.map((id, i) => ({ id, w: id, r: id, ko: id, levels: ['N5'], order: { N5: i } }));
+const day = '2026-12-30', tomorrow = '2026-12-31', later = '2027-01-02';
+const learning = () => ({ ...emptyProgress(), phase: 'learn' as const });
+const quiz = () => ({ ids, index: 0, wrong: [], round: 0, attempts: [] });
+const right = { correct: true, answer: '弐' }, miss = { correct: false, answer: '壱' };
+
+test('short batch queues a test, schedules all words independently and does not immediately repeat misses', () => {
+  const state = learning();
+  const first = classifyWord(state, ids, false, day);
   assert.equal(first.position, 1);
-  const last = classifyWord(first, words, true);
+  const last = classifyWord(first, ids, true, day);
   assert.deepEqual(last.learned, { one: true, two: true });
-  assert.deepEqual(last.review, ['one']);
+  assert.deepEqual(last.review, []);
+  assert.deepEqual(last.difficult, { one: true });
   assert.deepEqual(last.pending, [0]);
   assert.equal(last.batch, 1);
   assert.equal(last.position, 0);
-  assert.equal(last.phase, 'review');
+  assert.equal(last.phase, 'home');
+  assert.equal(last.daily!.cards.one.due, tomorrow);
+  assert.equal(last.daily!.cards.two.due, later);
+  assert.equal(dailyPlan(last, list, day).finished, true);
+  assert.deepEqual(dailyPlan(last, list, tomorrow).reviewIds, ['one']);
+  const reviewed = gradeDaily(beginDaily(last, list, tomorrow), '壱', right, tomorrow);
+  assert.deepEqual(reviewed.difficult, {});
+  assert.deepEqual(dailyPlan(reviewed, list, later).reviewIds, ['two']);
+  assert.deepEqual(state, learning());
 });
 
-test('a saved answer resumes at the next question and incorrect words are retried once', () => {
-  const state = {
-    ...emptyProgress(),
-    difficult: { two: true },
-    quiz: { ids: ['one', 'two'], index: 0, wrong: [], round: 0, attempts: [] },
-  };
-  const first = applyGrade(state, 'wrong', { correct: false, answer: '壱' });
+test('old review resumes at its saved cursor and accepts ratings without requeuing the batch', () => {
+  const state = { ...emptyProgress(), phase: 'review' as const, review: ids, reviewIndex: 1,
+    difficult: { one: true, two: true }, pending: [0], batch: 1 };
+  const done = classifyWord(state, [], true, day);
+  assert.equal(done.phase, 'home');
+  assert.deepEqual(done.pending, [0]);
+  assert.deepEqual(done.difficult, { one: true });
+  assert.equal(done.daily!.cards.two.due, later);
+  assert.equal(done.batch, 1);
+});
+
+test('saved quiz advances once, no immediate wrong round; previously running round 1 still works', () => {
+  const state = { ...emptyProgress(), difficult: { two: true }, quiz: quiz() };
+  const first = applyGrade(state, 'wrong', miss, day);
   assert.equal(first.quiz.index, 1);
   assert.deepEqual(first.quiz.attempts.map(a => a.input), ['wrong']);
-
+  assert.deepEqual(first.quiz.wrong, ['one']);
   const resumed = JSON.parse(JSON.stringify(first));
-  const retry = applyGrade(resumed, '弐', { correct: true, answer: '弐' });
-  assert.deepEqual(retry.quiz.ids, ['one', 'two']);
+  const done = applyGrade(resumed, '弐', right, day);
+  assert.equal(done.quiz, null);
+  assert.deepEqual(done.difficult, { one: true });
+  assert.equal(done.daily!.cards.one.due, tomorrow);
+  const retry = { ...resumed, quiz: { ...resumed.quiz, round: 1, index: 0 } };
   assert.deepEqual(activeQuizIds(retry.quiz), ['one']);
-  assert.equal(retry.quiz.round, 1);
-  assert.deepEqual(retry.difficult, { one: true });
+  assert.equal(applyGrade(retry, 'x', miss, day).quiz, null);
+  assert.deepEqual(applyGrade(retry, '壱', right, day).difficult, { two: true });
+});
 
-  const finished = applyGrade(retry, 'wrong again', { correct: false, answer: '壱' });
-  assert.equal(finished.quiz, null);
-  assert.deepEqual(finished.difficult, { one: true });
-  assert.deepEqual(applyGrade(retry, '壱', { correct: true, answer: '壱' }).difficult, {});
+test('library grades cannot silently grant mastery by repeatedly practicing early', () => {
+  let p = classifyWord(learning(), ['one'], true, day);
+  for (let i = 0; i < 5; i++) {
+    p = applyGrade({ ...p, quiz: { ...quiz(), ids: ['one'] } }, '壱', right, day);
+  }
+  assert.equal(p.daily!.cards.one.step, 0);
+  assert.equal(p.daily!.cards.one.due, later);
+  const due = applyGrade({ ...p, quiz: { ...quiz(), ids: ['one'] } }, '壱', right, later);
+  assert.equal(due.daily!.cards.one.step, 1);
+  assert.equal(due.daily!.cards.one.due, '2027-01-09');
+  const missed = applyGrade({ ...due, quiz: { ...quiz(), ids: ['one'] } }, 'x', miss, later);
+  assert.deepEqual(missed.daily!.cards.one, { step: 0, marked: true, due: '2027-01-03' });
+});
+
+test('a paused daily lesson skips only pending cards already rated in a batch', () => {
+  const started = beginDaily(learning(), list, day);
+  const batch = classifyWord(started, ids, true, day);
+  assert.deepEqual(batch.daily!.session!.newIds, ['two']);
+  assert.deepEqual(started.daily!.session!.newIds, ids);
+  const allCovered = classifyWord(batch, ids, false, day);
+  assert.equal(allCovered.daily!.session, null);
+  assert.deepEqual(allCovered.daily!.history, []);
+
+  const active = beginDaily({ ...learning(), learned: { two: true } }, list, day);
+  const oneDone = advanceDailyNew(active, day, true);
+  const finished = applyGrade({ ...oneDone, quiz: { ...quiz(), ids: ['two'] } }, '弐', right, day);
+  assert.equal(finished.daily!.session!.finished, true);
+  assert.deepEqual(finished.daily!.session!.newIds, ['one']);
+  assert.deepEqual(finished.daily!.session!.reviewIds, []);
+  assert.deepEqual(finished.daily!.history, [{ day, fresh: 1, reviewed: 0, correct: 0 }]);
 });

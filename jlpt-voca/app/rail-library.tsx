@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { dailyStreak, localDay, MASTERY_STEP, type DailyProgress } from '../lib/daily';
+import { dailyStreak, localDay, MASTERY_STEP, type DailyCard, type DailyProgress } from '../lib/daily';
 import type { Level, Word } from '../lib/vocabulary';
 import { legacyUrl, RailIcon } from './rail-design';
 import KanjiDetails from './kanji-details';
@@ -13,7 +13,16 @@ const normalizeSearch = (value: string) => value
   .toLowerCase()
   .trim();
 
-export function RailLibrary({ level, words, onBatch }: { level: Level; words: Word[]; onBatch: () => void }) {
+function WordDue({ card }: { card?: DailyCard }) {
+  if (!card) return null;
+  return <small className="word-due">
+    {card.marked ? '다시 보기' : '복습'} · <time dateTime={card.due}>
+      {card.due <= localDay() ? '오늘' : card.due.slice(5).replace('-', '/')}
+    </time>
+  </small>;
+}
+
+export function RailLibrary({ level, words, progress, onBatch }: { level: Level; words: Word[]; progress: DailyProgress; onBatch: () => void }) {
   const [query, setQuery] = useState('');
   const [visible, setVisible] = useState(PAGE_SIZE);
   const needle = normalizeSearch(query);
@@ -44,7 +53,7 @@ export function RailLibrary({ level, words, onBatch }: { level: Level; words: Wo
         {results.slice(0, visible).map(word => <li className="shelf-entry" key={word.id}>
           <div className="shelf-row">
             <div><strong lang="ja">{word.w}</strong><small lang="ja">{word.r}</small></div>
-            <span>{word.ko}</span>
+            <span>{word.ko}<WordDue card={progress.daily?.cards[word.id]} /></span>
           </div>
           <KanjiDetails text={word.w} />
         </li>)}
@@ -79,14 +88,14 @@ export function RailHistory({ level, words, progress }: { level: Level; words: W
         <div><dt>암기 완료</dt><dd>{mastered.toLocaleString('ko-KR')}개</dd></div>
         <div><dt>연속 학습</dt><dd>{streak}일</dd></div>
       </dl>
-      <p>시간을 두고 복습에서 여러 번 맞히면 ‘암기 완료’로 기록돼요.</p>
+      <p>간격을 두고 세 번 복습에 성공하면 ‘암기 완료’로 기록돼요.</p>
     </section>
     <section className="app-sheet" aria-labelledby="rail-recent-heading">
       <h2 id="rail-recent-heading">최근 학습</h2>
       {recent.length ? <ul className="history-list">
         {recent.map((result, index) => <li className="shelf-row" key={`${result.day}-${index}`}>
-          <div><time dateTime={result.day}>{formatDay(result.day)}</time><small>새 단어 {result.fresh}개</small></div>
-          <span>{result.reviewed ? `복습 ${result.correct} / ${result.reviewed} 정답` : '복습 없음'}</span>
+          <div><time dateTime={result.day}>{formatDay(result.day)}</time><small>새 단어 {result.fresh}개{result.cardReviews ? ` · 복습 카드 ${result.cardReviews}개` : ''}</small></div>
+          <span>{result.reviewed ? `복습 ${result.correct} / ${result.reviewed} 정답` : '퀴즈 없음'}</span>
         </li>)}
       </ul> : <p>아직 마친 학습이 없어요. 오늘 탭에서 첫 학습을 마치면 여기에 기록이 쌓여요.</p>}
     </section>

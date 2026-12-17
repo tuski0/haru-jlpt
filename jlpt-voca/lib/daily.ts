@@ -1,11 +1,11 @@
+import { offset, scheduleRecall, type DailyCard } from './spacing.ts';
+export { localDay, MASTERY_STEP, type DailyCard } from './spacing.ts';
 import type { AnswerMode } from './japanese.ts';
 import type { Grade, Progress } from './progress.ts';
 import { questionHint, type Word } from './vocabulary.ts';
 
 export const DAILY_NEW_LIMIT = 10;
 export const DAILY_REVIEW_LIMIT = 10;
-export const MASTERY_STEP = 3;
-export type DailyCard = { step: number; due: string; marked: boolean };
 export type DailyAnswer = Grade & { id: string; input: string; mode?: AnswerMode };
 export type DailySession = {
   day: string;
@@ -16,7 +16,7 @@ export type DailySession = {
   answers: DailyAnswer[];
   finished: boolean;
 };
-export type DailyResult = { day: string; fresh: number; reviewed: number; correct: number };
+export type DailyResult = { day: string; fresh: number; reviewed: number; correct: number; cardReviews?: number };
 export type DailyProgress = Progress & {
   batchCatalogVersion?: 2;
   daily?: {
@@ -26,14 +26,25 @@ export type DailyProgress = Progress & {
   };
 };
 
-export function localDay(date = new Date()): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-function offset(day: string, days: number): string {
-  const date = new Date(`${day}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
+export function dueReviews(progress: DailyProgress, words: Word[], day: string, canReview?: (id: string) => boolean): string[] {
+  const cards = progress.daily?.cards ?? {};
+  return words
+    .filter(word => {
+      const card = cards[word.id];
+      // A scheduled but ambiguous quiz returns as a self-rated flashcard.
+      if (card) return card.due <= day;
+      return progress.learned[word.id] && (canReview ? canReview(word.id) : questionHint(word, words).eligible);
+    })
+    .sort((a, b) => {
+      // Existing non-daily words have no due date; scheduled cards go first.
+      const da = cards[a.id]?.due ?? day;
+      const db = cards[b.id]?.due ?? day;
+      return da.localeCompare(db) ||
+        Number(Boolean(cards[b.id]?.marked || progress.difficult[b.id])) -
+        Number(Boolean(cards[a.id]?.marked || progress.difficult[a.id])) ||
+        Number(Boolean(cards[b.id])) - Number(Boolean(cards[a.id]));
+    })
+    .map(word => word.id);
 }
 
 /** Input words must already be sorted by the selected level's source order. */
@@ -45,22 +56,7 @@ export function dailyPlan(progress: DailyProgress, words: Word[], day: string, c
   const newIds = words
     .filter(word => !cards[word.id] && !progress.learned[word.id])
     .slice(0, DAILY_NEW_LIMIT).map(word => word.id);
-  const reviewIds = words
-    .filter(word => {
-      const card = cards[word.id];
-      return card ? card.due <= day : Boolean(progress.learned[word.id]);
-    })
-    .filter(word => canReview ? canReview(word.id) : questionHint(word, words).eligible)
-    .sort((a, b) => {
-      // Existing non-daily words have no due date; scheduled cards go first.
-      const da = cards[a.id]?.due ?? day;
-      const db = cards[b.id]?.due ?? day;
-      return da.localeCompare(db) ||
-        Number(Boolean(cards[b.id]?.marked || progress.difficult[b.id])) -
-        Number(Boolean(cards[a.id]?.marked || progress.difficult[a.id])) ||
-        Number(Boolean(cards[b.id])) - Number(Boolean(cards[a.id]));
-    })
-    .slice(0, DAILY_REVIEW_LIMIT).map(word => word.id);
+  const reviewIds = dueReviews(progress, words, day, canReview).slice(0, DAILY_REVIEW_LIMIT);
 
   return {
     day, newIds, reviewIds, newIndex: 0, reviewIndex: 0, answers: [],
@@ -75,6 +71,17 @@ export function beginDaily(progress: DailyProgress, words: Word[], day: string, 
   return { ...progress, daily: { cards: state?.cards ?? {}, history: state?.history ?? [], session } };
 }
 
+// Each optional extra round contains only still-due words, never another
+// automatic pass over today's misses or a second set of new cards.
+export function beginExtraReview(progress: DailyProgress, words: Word[], day: string, canReview?: (id: string) => boolean): DailyProgress {
+  const daily = progress.daily;
+  if (!daily?.session?.finished || daily.session.day !== day) return progress;
+  const reviewIds = dueReviews(progress, words, day, canReview).slice(0, DAILY_REVIEW_LIMIT);
+  if (!reviewIds.length) return progress;
+  const session = { day, newIds: [], newIndex: 0, reviewIds, reviewIndex: 0, answers: [], finished: false };
+  return { ...progress, daily: { ...daily, session } };
+}
+
 function finalize(progress: DailyProgress, day: string): DailyProgress {
   const daily = progress.daily!;
   const session = daily.session!;
@@ -85,12 +92,13 @@ function finalize(progress: DailyProgress, day: string): DailyProgress {
     ...progress,
     daily: {
       ...daily,
-      session: { ...session, finished: true },
+      session: { ...session, day, finished: true },
       history: [...daily.history, {
         day,
         fresh: session.newIds.length,
         reviewed: session.answers.length,
         correct: session.answers.filter(a => a.correct).length,
+        ...(session.reviewIndex > session.answers.length ? { cardReviews: session.reviewIndex - session.answers.length } : {}),
       }].slice(-400),
     },
   };
@@ -101,14 +109,30 @@ export function advanceDailyNew(progress: DailyProgress, day: string, mark = fal
   const session = daily?.session;
   const id = session?.newIds[session.newIndex];
   if (!daily || !session || session.finished || !id) return progress;
-  return finalize({
-    ...progress,
-    daily: {
-      ...daily,
-      cards: { ...daily.cards, [id]: { step: 0, due: offset(day, 1), marked: mark } },
-      session: { ...session, newIndex: session.newIndex + 1 },
-    },
-  }, day);
+  const next = scheduleRecall(progress, id, day, !mark);
+  return finalize({ ...next, daily: { ...next.daily!, session: { ...session, newIndex: session.newIndex + 1 } } }, day);
+}
+
+export function advanceReviewCard(progress: DailyProgress, day: string, remembered: boolean): DailyProgress {
+  const session = progress.daily?.session;
+  const id = session?.reviewIds[session.reviewIndex];
+  if (!session || session.finished || session.newIndex < session.newIds.length || !id || progress.daily!.cards[id]?.due > day) return progress;
+  const next = scheduleRecall(progress, id, day, remembered, true);
+  return finalize({ ...next, daily: { ...next.daily!, session: { ...session, reviewIndex: session.reviewIndex + 1 } } }, day);
+}
+
+// A paused daily lesson may have reserved a card just rated in the library.
+// Keep completed entries, typed scores and cursors intact; remove only that
+// pending copy, or the learner would meet it twice (and could not grade it).
+export function scheduleBatchRecall(progress: DailyProgress, id: string, day: string, remembered: boolean, review: boolean): DailyProgress {
+  const next = scheduleRecall(progress, id, day, remembered, review);
+  const session = next.daily!.session;
+  if (!session || session.finished) return next;
+  const newIds = session.newIds.filter((item, i) => i < session.newIndex || item !== id);
+  const reviewIds = session.reviewIds.filter((item, i) => i < session.reviewIndex || item !== id);
+  if (newIds.length === session.newIds.length && reviewIds.length === session.reviewIds.length) return next;
+  if (!newIds.length && !reviewIds.length) return { ...next, daily: { ...next.daily!, session: null } };
+  return finalize({ ...next, daily: { ...next.daily!, session: { ...session, newIds, reviewIds } } }, day);
 }
 
 export function gradeDaily(progress: DailyProgress, input: string, grade: Grade, day: string, mode?: AnswerMode): DailyProgress {
@@ -121,13 +145,11 @@ export function gradeDaily(progress: DailyProgress, input: string, grade: Grade,
   const card = daily.cards[id];
   // Rollback of a device clock or an early action does not count toward mastery.
   if (card && card.due > day) return progress;
-  const step = grade.correct ? Math.min(MASTERY_STEP, (card?.step ?? 0) + 1) : 0;
-  const interval = [1, 3, 7, 14][step];
+  const next = scheduleRecall(progress, id, day, grade.correct, true);
   return finalize({
-    ...progress,
+    ...next,
     daily: {
-      ...daily,
-      cards: { ...daily.cards, [id]: { step, due: offset(day, interval), marked: !grade.correct } },
+      ...next.daily!,
       session: {
         ...session,
         reviewIndex: session.reviewIndex + 1,

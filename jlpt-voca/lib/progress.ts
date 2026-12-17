@@ -1,3 +1,5 @@
+import { localDay, scheduleBatchRecall, type DailyProgress } from './daily.ts';
+
 export type Grade = { correct: boolean; answer: string };
 type Attempt = Grade & { id: string; input: string; round: number };
 
@@ -35,20 +37,26 @@ export function emptyProgress(): Progress {
   };
 }
 
-export function classifyWord(progress: Progress, ids: string[], known: boolean): Progress {
-  const next = structuredClone(progress);
-  const id = ids[next.position];
-  next.learned[id] = true;
-  if (!known) next.difficult[id] = true;
-
-  next.position++;
-  if (next.position === ids.length) {
-    next.review = ids.filter(id => next.difficult[id]);
+export function classifyWord(progress: DailyProgress, ids: string[], known: boolean, day = localDay()): DailyProgress {
+  const oldReview = progress.phase === 'review';
+  const id = oldReview ? progress.review[progress.reviewIndex] : ids[progress.position];
+  if (!id || progress.phase === 'home') return progress;
+  const next = scheduleBatchRecall(progress, id, day, known, oldReview || Boolean(progress.daily?.cards[id]));
+  next.learned = { ...progress.learned, [id]: true };
+  // Existing saved reviews can finish, but a new batch never starts a
+  // second pass immediately after rating the last card.
+  if (oldReview) {
+    next.reviewIndex++;
+    if (next.reviewIndex >= next.review.length) next.phase = 'home';
+  } else if (next.position + 1 === ids.length) {
+    next.review = [];
     next.reviewIndex = 0;
-    next.pending.push(next.batch);
+    next.pending = [...next.pending, next.batch];
     next.batch++;
     next.position = 0;
-    next.phase = next.review.length ? 'review' : 'home';
+    next.phase = 'home';
+  } else {
+    next.position++;
   }
   return next;
 }
@@ -57,29 +65,18 @@ export function activeQuizIds(quiz: Quiz): string[] {
   return quiz.round === 0 || !quiz.wrong.length ? quiz.ids : quiz.wrong;
 }
 
-export function applyGrade(progress: Progress, input: string, grade: Grade): Progress {
-  const next = structuredClone(progress);
-  const quiz = next.quiz;
-  if (!quiz) return next;
-
+export function applyGrade(progress: DailyProgress, input: string, grade: Grade, day = localDay()): DailyProgress {
+  const quiz = progress.quiz;
+  if (!quiz) return progress;
   const ids = activeQuizIds(quiz);
   const id = ids[quiz.index];
-  quiz.attempts = [...(quiz.attempts ?? []), { id, input, round: quiz.round, ...grade }];
-  if (grade.correct) {
-    delete next.difficult[id];
-  } else {
-    next.difficult[id] = true;
-    if (quiz.round === 0) quiz.wrong.push(id);
-  }
-
-  quiz.index++;
-  if (quiz.index === ids.length) {
-    if (quiz.round === 0 && quiz.wrong.length) {
-      quiz.index = 0;
-      quiz.round = 1;
-    } else {
-      next.quiz = null;
-    }
-  }
+  if (!id) return progress;
+  const next = scheduleBatchRecall(progress, id, day, grade.correct, true);
+  const index = quiz.index + 1;
+  next.quiz = index >= ids.length ? null : {
+    ...quiz, index,
+    attempts: [...(quiz.attempts ?? []), { id, input, round: quiz.round, ...grade }],
+    wrong: !grade.correct && quiz.round === 0 ? [...quiz.wrong, id] : quiz.wrong,
+  };
   return next;
 }

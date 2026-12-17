@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { advanceDailyNew, beginDaily, dailyPlan, dailyStreak, gradeDaily, localDay, MASTERY_STEP, type DailyProgress } from '../lib/daily.ts';
+import { advanceDailyNew, advanceReviewCard, beginDaily, beginExtraReview, dueReviews, dailyPlan, dailyStreak, gradeDaily, localDay, MASTERY_STEP, type DailyProgress } from '../lib/daily.ts';
+import { nextRecall, scheduleRecall } from '../lib/spacing.ts';
 import { emptyProgress } from '../lib/progress.ts';
 import type { Word } from '../lib/vocabulary.ts';
 
@@ -41,7 +42,7 @@ test('new session and marked cards resume from JSON, including on the next day',
 
 test('new words have no same-day review; spaced grades 1, 3, 7 days for mastery', () => {
   const list = words.slice(0, 1);
-  let p = advanceDailyNew(beginDaily(emptyProgress(), list, d1), d1);
+  let p = advanceDailyNew(beginDaily(emptyProgress(), list, d1), d1, true);
   assert.equal(p.daily!.cards['約束'].step, 0);
   assert.equal(beginDaily(p, list, d1), p);
   for (const [step, day] of [d2, d3, d4].entries()) {
@@ -78,4 +79,79 @@ test('review eligibility does not suppress new cards, and an empty day does not 
   assert.equal(dailyPlan(p, words, d1, () => false), session(p));
   assert.equal(dailyPlan(p, words, d2, () => false).finished, true);
   assert.equal(beginDaily(p, words, d2, () => false), p);
+});
+
+test('remembered new cards are not mastered: 3, 7, 14 days and three spaced successes', () => {
+  const list = words.slice(0, 1);
+  let p = advanceDailyNew(beginDaily(emptyProgress(), list, d1), d1, false);
+  const card = () => p.daily!.cards['約束'];
+  assert.equal(card().due, '2026-12-20');
+  assert.equal(card().step, 0);
+  assert.equal(dailyPlan(p, list, d2).finished, true);
+  for (const [step, expected] of ['2026-12-27', '2027-01-10', '2027-01-24'].entries()) {
+    const day = card().due;
+    p = gradeDaily(beginDaily(p, list, day), right.answer, right, day);
+    assert.equal(card().step, step + 1);
+    assert.equal(card().due, expected);
+  }
+  assert.equal(card().step, MASTERY_STEP);
+});
+
+test('self-rating after a typed grade changes the due date but cannot change the score', () => {
+  const list = words.slice(0, 1);
+  const already = { ...emptyProgress(), learned: { '約束': true } };
+  for (const grade of [right, wrong]) {
+    const graded = gradeDaily(beginDaily(already, list, d1), 'x', grade, d1);
+    const changed = scheduleRecall(graded, '約束', d1, !grade.correct);
+    assert.deepEqual(changed.daily!.history, graded.daily!.history);
+    assert.deepEqual(session(changed).answers, session(graded).answers);
+    assert.equal(changed.daily!.cards['約束'].due, grade.correct ? d2 : '2026-12-20');
+    assert.equal(changed.daily!.cards['約束'].step, 0);
+    assert.equal(Boolean(changed.difficult['約束']), grade.correct);
+  }
+});
+
+test('ambiguous scheduled cards return as flashcards instead of disappearing or fabricating scores', () => {
+  const list = words.slice(0, 1);
+  const marked = advanceDailyNew(beginDaily(emptyProgress(), list, d1), d1, true);
+  const active = beginDaily(marked, list, d2, () => false);
+  assert.deepEqual(session(active).reviewIds, ['約束']);
+  assert.equal(advanceReviewCard(active, d1, true), active);
+  const finished = advanceReviewCard(active, d2, true);
+  assert.deepEqual(finished.daily!.history.at(-1), { day: d2, reviewed: 0, correct: 0, fresh: 0, cardReviews: 1 });
+  assert.equal(finished.daily!.cards['約束'].due, d3);
+  assert.deepEqual(finished.difficult, {});
+});
+
+test('review backlog sorts by overdue date, then difficult items; extra rounds exclude today’s answers', () => {
+  const list = Array.from({ length: 13 }, (_, i) => word(String(i)));
+  const cards = Object.fromEntries(list.map(({ id }) => [id, {
+    due: id === '12' ? d1 : id === '11' ? d3 : d2, marked: id === '10', step: 0,
+  }]));
+  const saved = { ...emptyProgress(), daily: { cards, session: null, history: [] } };
+  assert.deepEqual(dueReviews(saved, list, d2).slice(0, 3), ['12', '10', '0']);
+  let p = beginDaily(saved, list, d2);
+  assert.equal(beginExtraReview(p, list, d2), p);
+  assert.equal(session(p).reviewIds.length, 10);
+  for (let i = 0; i < 10; i++) p = gradeDaily(p, 'x', wrong, d2);
+  const extra = beginExtraReview(p, list, d2);
+  assert.deepEqual(session(extra).reviewIds, ['8', '9']);
+  assert.equal(session(extra).newIds.length, 0);
+  assert.equal(extra.daily!.history.length, 1);
+  assert.equal(beginExtraReview(p, list, d3), p);
+});
+
+test('UTC calendar arithmetic crosses month, leap year, DST and year boundaries', () => {
+  for (const [day, due] of [['2028-02-28', '2028-02-29'], ['2027-03-14', '2027-03-15'], ['2026-12-31', '2027-01-01']]) {
+    assert.equal(nextRecall(undefined, day, false).due, due);
+  }
+  assert.equal(nextRecall(undefined, '2026-12-30', true).due, '2027-01-02');
+});
+
+test('remembering an existing card outside a review never erases or grants mastery', () => {
+  for (const step of [1, 2, MASTERY_STEP]) {
+    const card = { step, marked: false, due: d1 };
+    assert.equal(nextRecall(card, d2, true, false).step, step);
+    assert.equal(nextRecall(card, d2, false, false).step, 0);
+  }
 });
