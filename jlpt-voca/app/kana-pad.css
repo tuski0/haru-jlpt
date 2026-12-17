@@ -3,7 +3,7 @@
   display: flex; gap: 3px; padding: 3px; background: #f0edf6; border-radius: 10px; align-items: stretch;
 }
 .quiz-modes button, .kana-segment button {
-  min-height: 40px; display: flex; align-items: center; justify-content: center; padding: 4px 8px; border-radius: 7px;
+  min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 4px 8px; border-radius: 7px;
   background: transparent; color: #52516b; font-size: 14px; font-weight: 750; white-space: nowrap;
 }
 .quiz-modes button:hover, .kana-segment button:hover { color: #3c2e83; background: #e8e0f8; }

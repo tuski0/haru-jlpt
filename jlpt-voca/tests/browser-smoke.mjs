@@ -120,7 +120,7 @@ try {
   await call('Page.enable');
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await call('Page.navigate', { url });
-  await body('로컬 모드');
+  await until('local mode', () => evaluate("!!document.querySelector('.mode-badge')"));
   await body('오늘의 학습');
   const manifest = await evaluate(`(async () => {
     const link = document.querySelector('link[rel="manifest"]');
@@ -215,7 +215,7 @@ try {
   await body('검색 결과');
   assert.equal(await evaluate("document.querySelector('.shelf-row [lang=ja]')?.innerText"), '青');
   await level('N3');
-  await body('N3 · 단어 칸');
+  await body('N3 ·');
   await typeText('rail-word-search', '重視');
   await body('重視');
   assert.equal(await evaluate(`performance.getEntriesByType('resource').some(entry => entry.name.endsWith('/jlpt-kanji-strokes.json'))`), false);
@@ -272,7 +272,8 @@ try {
       await call('Page.reload');
       await body('이어서 학습');
       await click('이어서 학습');
-      await lessonCount('2 / 11');
+      await lessonCount('2 / 10');
+      await body('복습 대기 1개');
     }
     assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
     await click('읽기·뜻 보기');
@@ -293,6 +294,7 @@ try {
   }
   assert.deepEqual((await readSaved()).daily.cards, {});
   await body('일본어 읽기 답안');
+  await lessonCount('1 / 3');
   assert.deepEqual((await readSaved()).daily.session.reviewIds.map(id => byId.get(id).w), dueWords);
   await verifyResponsiveAction('.lesson-answer .app-primary');
   assert.equal(await evaluate("document.querySelector('.quiz-modes button[aria-pressed=true]').innerText"), '읽기');

@@ -6,13 +6,13 @@ import data from '../jlpt-words.json';
 import archive from '../archived-words.json';
 import catalogHistory from '../catalog-history.json';
 import { catalogBatchIds, catalogDailyWords, carryCatalogAliases } from '../lib/catalog';
-import { activeQuizIds, applyGrade, classifyWord, emptyProgress, type Grade } from '../lib/progress';
+import { PRACTICE_GROUP, activeQuizIds, applyGrade, classifyWord, emptyProgress, type Grade } from '../lib/progress';
 import { questionHint, wordsForLevel, type Level, type Word } from '../lib/vocabulary';
 
 import RailDaily from './rail-daily';
 import { RailBrand, RailIcon } from './rail-design';
 import { RailHistory, RailLibrary } from './rail-library';
-import RailTest from './rail-test';
+import RailTest, { PracticePreview } from './rail-test';
 import RailBatchQuiz, { type BatchFeedback } from './rail-batch-quiz';
 import type { DailyProgress } from '../lib/daily';
 import { localDay } from '../lib/spacing';
@@ -344,7 +344,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     difficult: levelWords.filter(word => (progress.difficult[word.id] || progress.daily?.cards[word.id]?.marked) && canAsk(word.id)).map(word => word.id),
   };
 
-  async function startQuiz(ids: string[], count: number, batch?: number) {
+  async function startQuiz(ids: string[], count: number, batch?: number, guided = false) {
     if (quiz) { setTestOpen(true); onTest(); return; }
     const selected = shuffle(ids.filter(canAsk)).slice(0, count);
 
@@ -354,7 +354,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     }
     const saved = await mutate(() => ({
       ...progress,
-      quiz: { kind: batch === undefined ? 'practice' : 'batch', ids: selected, index: 0, wrong: [], round: 0, attempts: [] },
+      quiz: { ...(guided ? { guided: 'preview' as const } : {}), kind: batch === undefined ? 'practice' : 'batch', ids: selected, index: 0, wrong: [], round: 0, attempts: [] },
       pending: progress.pending.filter(index => index !== batch),
     }));
     if (saved) {
@@ -362,6 +362,15 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
       setTestOpen(true);
       onTest();
     }
+  }
+
+  function beginRecall() {
+    if (!quiz || quiz.guided !== 'preview') return;
+    // Vary the order to test recall of each meaning, not the visible list order.
+    const ids = [...quiz.ids];
+    const block = ids.slice(quiz.index, quiz.index + PRACTICE_GROUP);
+    ids.splice(quiz.index, block.length, ...shuffle(block));
+    void mutate(() => ({ ...progress, quiz: { ...quiz, ids, guided: 'recall' } }));
   }
 
   async function checkAnswer(word: Word, answer: string, mode: AnswerMode = 'spelling'): Promise<Grade> {
@@ -383,7 +392,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
       grade = skip ? { correct: false, answer: expectedAnswer(quizWord, mode) } : await checkAnswer(quizWord, input, mode);
       return applyGrade(progress, input, grade);
     });
-    if (saved) setFeedback({ grade, word: quizWord, mode, index: quiz.index, count: quizIds.length, round: quiz.round, title: quiz.kind === 'practice' ? `${level} 타이핑 테스트` : '30개 묶음 입력 테스트' });
+    if (saved) setFeedback({ guided: Boolean(quiz.guided), grade, word: quizWord, mode, index: quiz.index, count: quizIds.length, round: quiz.round, title: quiz.kind === 'practice' ? `${level} 타이핑 테스트` : '30개 묶음 입력 테스트' });
   }
 
   async function classify(known: boolean) {
@@ -394,7 +403,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   function closeBatchFeedback() {
     if (!feedback || saving) return;
     setFeedback(undefined);
-    if (!quiz) { setTestOpen(false); setNotice('테스트를 마쳤어요.'); }
+    if (!quiz) { setTestOpen(false); if (!feedback.guided) setNotice('테스트를 마쳤어요.'); }
   }
 
   const clash = error.startsWith('다른 기기');
@@ -405,14 +414,18 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     <>
       {error && <div className="message error" role="alert">{error}{clash && <button className="link" onClick={reloadProgress}>최신 기록 불러오기</button>}</div>}
       {notice && <div className="message" role="status">{notice}<button className="link" onClick={() => setNotice('')}>닫기</button></div>}
-      {tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} /> : tab === 'library' ? <RailLibrary level={level} words={levelWords} progress={progress} onBatch={onBatch} /> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} /> : tab === 'test' ? (
+      {tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} /> : tab === 'library' ? <RailLibrary level={level} words={dailyWords} progress={progress} onBatch={onBatch} /> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} /> : tab === 'test' ? (
+        testOpen && !feedback && quiz?.guided === 'preview' ?
+          <PracticePreview quiz={quiz} words={wordsById} busy={disabled} onFocus={onFocus} pause={() => setTestOpen(false)} begin={beginRecall} /> :
         testOpen && (feedback || quizWord) ?
           <RailBatchQuiz title={feedback?.title ?? (quiz?.kind === 'practice' ? `${level} 타이핑 테스트` : '30개 묶음 입력 테스트')}
-            word={quizWord} feedback={feedback} index={quiz?.index ?? 0} count={quizIds.length} round={quiz?.round ?? 0}
+            guided={feedback?.guided ?? Boolean(quiz?.guided)} word={quizWord} feedback={feedback} index={quiz?.index ?? 0} count={quizIds.length} round={quiz?.round ?? 0}
             hint={hint} busy={disabled} onFocus={onFocus} onPause={() => { setFeedback(undefined); setTestOpen(false); }}
             onSubmit={submitBatch} onNext={closeBatchFeedback} /> :
           <RailTest level={level} pools={pools} saved={quiz} last={progress.tests?.at(-1)} batches={pendingTests}
-            busy={disabled} resume={() => setTestOpen(true)} start={startQuiz} startBatch={(ids, batch) => startQuiz(ids, ids.length, batch)} />
+            busy={disabled} resume={() => { setNotice(''); setTestOpen(true); }}
+            discard={() => { if (quiz?.kind === 'practice') void mutate(() => ({ ...progress, quiz: null })); }}
+            start={(ids, count, guided) => startQuiz(ids, count, undefined, guided)} startBatch={(ids, batch) => startQuiz(ids, ids.length, batch)} />
       ) : !batchPaused && progress.phase !== 'home' && current ? (
         <section className="panel study">
           <div className="row">

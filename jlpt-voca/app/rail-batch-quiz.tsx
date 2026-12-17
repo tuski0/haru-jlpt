@@ -7,6 +7,7 @@ import KanjiDetails from './kanji-details';
 import { Meter, RailIcon } from './rail-design';
 
 export type BatchFeedback = {
+  guided: boolean;
   title: string;
   grade: Grade;
   word: Word;
@@ -16,8 +17,9 @@ export type BatchFeedback = {
   round: number;
 };
 
-export default function RailBatchQuiz({ title, word, feedback, index, count, round, hint, busy, onFocus, onPause, onSubmit, onNext }: {
+export default function RailBatchQuiz({ guided, title, word, feedback, index, count, round, hint, busy, onFocus, onPause, onSubmit, onNext }: {
   title: string;
+  guided: boolean;
   word?: Word | false | null;
   feedback?: BatchFeedback;
   index: number;
@@ -66,7 +68,7 @@ export default function RailBatchQuiz({ title, word, feedback, index, count, rou
     </div>
     <div className="lesson-content">
       <div className="quiz-meta">
-        <div className="lesson-type is-quiz"><RailIcon name="quiz" /> {activeRound ? '오답 다시 풀기' : title}</div>
+        <div className="lesson-type is-quiz"><RailIcon name="quiz" /> {activeRound ? '오답 다시 풀기' : guided ? '가리고 쓰기' : title}</div>
         {!feedback && <QuizModePicker answer={answer} />}
       </div>
       <div className="lesson-prompt">
@@ -80,11 +82,12 @@ export default function RailBatchQuiz({ title, word, feedback, index, count, rou
       {feedback ? <>
         <div className="answer-note" role="status">
           <span className="answer-symbol"><RailIcon name={feedback.grade.correct ? 'check' : 'repeat'} /></span>
-          <div><b>{feedback.grade.correct ? '정답이에요!' : '정답을 확인해 보세요.'}</b><p><strong lang="ja">{feedback.grade.answer}</strong>
+          <div><b>{feedback.grade.correct ? '정답이에요!' : guided && !activeRound ? '이 단어는 한 번 더 써 봐요.' : '정답을 확인해 보세요.'}</b><p><strong lang="ja">{feedback.grade.answer}</strong>
             {feedback.mode === 'reading' && feedback.grade.answer !== prompt.w && <span lang="ja">{prompt.w}</span>}
+            {feedback.mode === 'spelling' && feedback.grade.answer !== prompt.r && <span lang="ja">{prompt.r}</span>}
           </p></div>
         </div>
-        <div className="lesson-actions"><button type="button" className="app-primary" disabled={busy} onClick={() => {
+        <div className="lesson-actions"><button type="button" autoFocus className="app-primary" disabled={busy} onClick={() => {
           answer.reset();
           onNext();
         }}>다음 <RailIcon name="arrow" /></button></div>

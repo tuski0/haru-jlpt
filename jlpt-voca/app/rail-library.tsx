@@ -20,6 +20,8 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<(typeof filters)[number]['id']>('all');
   const [visible, setVisible] = useState(PAGE_SIZE);
+  const [hideMeanings, setHideMeanings] = useState(false);
+  const [revealed, setRevealed] = useState<string>();
   const needle = normalizeSearch(query);
   const results = useMemo(() => words.filter(word => {
     const card = progress.daily?.cards[word.id];
@@ -31,32 +33,43 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
 
   return <div className="rail-library">
     <header className="view-intro workspace-intro">
-      <span className="workspace-label"><RailIcon name="book" /> {level} · 단어 칸</span>
-      <h1>단어장</h1>
+      <span className="workspace-label">{level} · {words.length.toLocaleString('ko-KR')}개</span>
+      <div className="section-split"><h1>단어장</h1>
+        <button type="button" className="app-text-btn" onClick={onBatch}>30개 묶음 학습 <RailIcon name="arrow" /></button>
+      </div>
     </header>
     <section className="app-sheet word-shelf" aria-label="단어 검색과 목록">
       <div className="shelf-tools">
         <label htmlFor="rail-word-search"><RailIcon name="search" /><span className="visually-hidden">단어 검색</span></label>
         <input id="rail-word-search" type="search" value={query} placeholder="일본어 · 읽기 · 한국어 뜻" onChange={event => {
+          setRevealed(undefined);
           setQuery(event.target.value);
           setVisible(PAGE_SIZE);
         }} />
       </div>
       <div className="filter-chips" role="group" aria-label="학습 상태">
         {filters.map(item => <button type="button" key={item.id} aria-pressed={filter === item.id} onClick={() => {
-          setFilter(item.id); setVisible(PAGE_SIZE);
+          setRevealed(undefined); setFilter(item.id); setVisible(PAGE_SIZE);
         }}>{item.label}</button>)}
       </div>
-      <div className="shelf-count" role="status">{results.length.toLocaleString('ko-KR')}개 {needle ? '검색 결과' : '단어'}</div>
+      <div className="section-split shelf-summary">
+        <div className="shelf-count" role="status">{results.length.toLocaleString('ko-KR')}개 {needle ? '검색 결과' : '단어'}</div>
+        <button className="app-text-btn" type="button" aria-pressed={hideMeanings} onClick={() => {
+          setRevealed(undefined); setHideMeanings(!hideMeanings);
+        }}>{hideMeanings ? '뜻 모두 보기' : '뜻 가리기'}</button>
+      </div>
       {results.length ? <ul className="new-shelf-list" aria-label="단어 목록">
         {results.slice(0, visible).map(word => <li className="shelf-row shelf-word" key={word.id}>
           <div><strong lang="ja">{word.w}</strong>{word.r !== word.w && <small lang="ja">{word.r}</small>}</div>
-          <span>{word.ko}</span>
+          {hideMeanings ? <button className="meaning-mask" type="button" aria-expanded={revealed === word.id}
+            aria-label={revealed === word.id ? word.ko + ' · 다시 가리기' : word.w + ' 뜻 보기'}
+            onClick={() => setRevealed(revealed === word.id ? undefined : word.id)}>{revealed === word.id ? word.ko : '뜻 보기'}</button>
+            : <span>{word.ko}</span>}
         </li>)}
       </ul> : <p className="shelf-empty">{needle ? '검색 결과가 없어요. 다른 단어나 읽기로 찾아보세요.' : '이 조건에 해당하는 단어가 아직 없어요.'}</p>}
       {visible < results.length && <button type="button" className="rail-secondary shelf-more" onClick={() => setVisible(n => n + PAGE_SIZE)}>단어 더 보기</button>}
     </section>
-    <div className="shelf-extras"><button type="button" className="app-text-btn" onClick={onBatch}>30개 묶음 학습</button>
+    <div className="shelf-extras">
       <a href={legacyUrl} target="_blank" rel="noopener noreferrer">기존 단어장</a></div>
   </div>;
 }
@@ -75,14 +88,15 @@ export function RailHistory({ level, words, progress }: { level: Level; words: W
   const streak = dailyStreak(progress, localDay());
   return <div className="rail-history">
     <header className="view-intro">
-      <span>{level} · 여행 일지</span>
+      <span>{level} · 학습 현황</span>
       <h1>학습 기록</h1>
-      <p>선택한 급수의 학습 기록을 확인해 보세요.</p>
+
     </header>
     <section className="app-sheet" aria-labelledby="rail-record-heading">
-      <h2 id="rail-record-heading">{level} 누적 학습</h2>
+      <div className="section-split"><h2 id="rail-record-heading">단어장 진도</h2><strong>{seen} / {words.length.toLocaleString('ko-KR')}</strong></div>
+      <progress className="book-progress" aria-labelledby="rail-record-heading" value={seen} max={words.length} />
       <dl className="record-stats">
-        <div><dt>익힌 단어</dt><dd>{seen.toLocaleString('ko-KR')}개</dd></div>
+        <div><dt>남은 단어</dt><dd>{(words.length - seen).toLocaleString('ko-KR')}개</dd></div>
         <div><dt>암기 완료</dt><dd>{mastered.toLocaleString('ko-KR')}개</dd></div>
         <div><dt>연속 학습</dt><dd>{streak}일</dd></div>
       </dl>
@@ -91,7 +105,7 @@ export function RailHistory({ level, words, progress }: { level: Level; words: W
     {!!progress.tests?.length && <section className="app-sheet" aria-labelledby="recent-tests">
       <h2 id="recent-tests">타이핑 테스트</h2>
       <ul className="history-list">{progress.tests.slice(-5).reverse().map((test, index) =>
-        <li className="shelf-row" key={index}><time dateTime={test.day}>{formatDay(test.day)}</time><span>{test.correct} / {test.total} 정답</span></li>
+        <li className="shelf-row" key={index}><time dateTime={test.day}>{formatDay(test.day)}</time><span>{test.correct} / {test.total} 정답{!!test.recovered && <small>다시 써서 {test.recovered}개 더 성공</small>}</span></li>
       )}</ul>
     </section>}
     <section className="app-sheet" aria-labelledby="rail-recent-heading">
@@ -101,7 +115,7 @@ export function RailHistory({ level, words, progress }: { level: Level; words: W
           <div><time dateTime={result.day}>{formatDay(result.day)}</time><small>새 단어 {result.fresh}개{result.cardReviews ? ` · 복습 카드 ${result.cardReviews}개` : ''}</small></div>
           <span>{result.reviewed ? `복습 ${result.correct} / ${result.reviewed} 정답` : '퀴즈 없음'}</span>
         </li>)}
-      </ul> : <p>아직 마친 학습이 없어요. 오늘 탭에서 첫 학습을 마치면 여기에 기록이 쌓여요.</p>}
+      </ul> : <p>아직 마친 학습이 없어요. 오늘의 학습을 마치면 여기에 기록이 쌓여요.</p>}
     </section>
   </div>;
 }
