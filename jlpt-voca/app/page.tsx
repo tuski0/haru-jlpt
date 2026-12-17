@@ -14,7 +14,8 @@ import { RailBrand, RailIcon } from './rail-design';
 import { RailHistory, RailLibrary } from './rail-library';
 import RailBatchQuiz, { type BatchFeedback } from './rail-batch-quiz';
 import type { DailyProgress } from '../lib/daily';
-import { localDay, scheduleRecall } from '../lib/spacing';
+import { localDay } from '../lib/spacing';
+import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
 import { expectedAnswer, gradeJapanese, type AnswerMode } from '../lib/japanese';
 import { readLocalProgress, writeLocalProgress } from '../lib/local-train';
@@ -282,6 +283,11 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
   });
   const learned = levelWords.filter(word => progress.learned[word.id] || progress.daily?.cards[word.id]);
   const canAsk = (id: string) => hints.get(id)?.eligible === true;
+  const pendingTests = progress.pending.map(batch => ({
+    batch,
+    ids: catalogBatchIds(catalogHistory, level, batch, activeIds)
+      .filter(id => progress.difficult[id] && !progress.daily?.cards[id] && canAsk(id)),
+  })).filter(test => test.ids.length);
 
   async function startQuiz(ids: string[], batch?: number) {
     if (quiz) { setBatchPaused(false); return; }
@@ -331,14 +337,10 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
     if (await mutate(() => classifyWord(progress, ids, known))) setRevealed(false);
   }
 
-  async function rateFeedback(remembered: boolean) {
+  function closeBatchFeedback() {
     if (!feedback || saving) return;
-    if (remembered !== feedback.grade.correct) {
-      const saved = await mutate(() => scheduleRecall(progress, feedback.word.id, localDay(), remembered));
-      if (!saved) return;
-    }
     setFeedback(undefined);
-    if (!quiz) setNotice('테스트를 마쳤어요. 다음 복습일은 단어장에서 확인하세요.');
+    if (!quiz) setNotice('테스트를 마쳤어요.');
   }
 
   const clash = error.startsWith('다른 기기');
@@ -349,14 +351,14 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
     <>
       {error && <div className="message error" role="alert">{error}{clash && <button className="link" onClick={reloadProgress}>최신 기록 불러오기</button>}</div>}
       {notice && <div className="message" role="status">{notice}<button className="link" onClick={() => setNotice('')}>닫기</button></div>}
-      {tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} /> : tab === 'library' ? <RailLibrary level={level} words={levelWords} progress={progress} onBatch={onBatch} /> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} /> : !batchPaused && (feedback || quizWord) ? (
+      {tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} /> : tab === 'library' ? <RailLibrary level={level} words={levelWords} onBatch={onBatch} /> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} /> : !batchPaused && (feedback || quizWord) ? (
         <RailBatchQuiz word={quizWord} feedback={feedback} index={quiz?.index ?? 0} count={quizIds.length} round={quiz?.round ?? 0}
           hint={hint} busy={disabled} onFocus={onFocus} onPause={() => {
             setFeedback(undefined);
             if (!quiz) setNotice('테스트를 마쳤습니다.');
             setBatchPaused(true);
           }} onSubmit={submitBatch}
-          card={feedback && progress.daily?.cards[feedback.word.id]} onNext={rateFeedback} />
+          onNext={closeBatchFeedback} />
       ) : !batchPaused && progress.phase !== 'home' && current ? (
         <section className="panel study">
           <div className="row">
@@ -370,10 +372,11 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
               <p lang="ja" className="reading">{current.r}</p>
               <p>{current.ko}</p>
               {current.note && <p className="muted">{current.note}</p>}
+              {!learning && <KanjiDetails key={current.id} text={current.w} />}
             </>}
           </div>
           {!revealed ? <button onClick={() => setRevealed(true)}>읽기·뜻 보기</button> :
-            <RecallActions card={progress.daily?.cards[current.id]} busy={disabled} onRate={classify} />}
+            <RecallActions busy={disabled} onRate={classify} />}
           <div className="batch-card-shortcuts">
             <button type="button" className="link" disabled={disabled} onClick={() => setBatchPaused(true)}>묶음 메뉴로</button>
             <button type="button" className="secondary" disabled={disabled || Boolean(quiz) || !learned.some(word => canAsk(word.id))}
@@ -394,7 +397,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
           </div>
           <section className="panel">
             <h2>새 단어 카드 학습</h2>
-            <p className="muted">카드에서 고른 날짜에 오늘의 학습으로 이어져요. 모르는 단어는 내일, 기억한 단어는 3일 뒤부터 복습해요.</p>
+            <p className="muted">처음에 모르는 단어만 2차 테스트에서 다시 만나요.</p>
             <button disabled={disabled || Boolean(quiz) || (!batchWords.length && progress.phase === 'home')} onClick={() => {
               if (progress.phase !== 'home') setBatchPaused(false);
               else void mutate(() => ({ ...progress, phase: 'learn', batchCatalogVersion: 2 })).then(saved => { if (saved) setBatchPaused(false); });
@@ -412,13 +415,13 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
           </section>
           <section className="panel">
             <h2>학습한 묶음 테스트</h2>
-            {progress.pending.length ? <div className="batchlist">
-              {progress.pending.map(batch => (
-                <button className="secondary" disabled={disabled || Boolean(quiz)} key={batch} onClick={() => startQuiz(
-                  catalogBatchIds(catalogHistory, level, batch, activeIds), batch,
-                )}>{batch + 1}번째 묶음 테스트</button>
+            {pendingTests.length ? <div className="batchlist">
+              {pendingTests.map(({ batch, ids }) => (
+                <button className="secondary" disabled={disabled || Boolean(quiz)} key={batch} onClick={() => startQuiz(ids, batch)}>
+                  {batch + 1}번째 묶음 2차 테스트 ({ids.length}개)
+                </button>
               ))}
-            </div> : <p className="muted">카드 학습을 마친 묶음은 여기서 입력 테스트를 할 수 있어요.</p>}
+            </div> : <p className="muted">묶음에서 모르는 단어가 있으면 여기서 2차 테스트를 할 수 있어요.</p>}
           </section>
         </>
       )}

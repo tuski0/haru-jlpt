@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { advanceDailyNew, advanceReviewCard, beginDaily, beginExtraReview, dueReviews, dailyPlan, dailyStreak, gradeDaily, localDay, MASTERY_STEP, type DailyProgress } from '../lib/daily.ts';
-import { nextRecall, scheduleRecall } from '../lib/spacing.ts';
+import { nextRecall } from '../lib/spacing.ts';
 import { emptyProgress } from '../lib/progress.ts';
 import type { Word } from '../lib/vocabulary.ts';
 
@@ -17,7 +17,8 @@ const session = (progress: DailyProgress) => progress.daily!.session!;
 
 test('daily queue keeps source order, maximum 10 new and 10 review; existing fields survive', () => {
   const all = Array.from({ length: 30 }, (_, i) => word(String(i)));
-  const progress = { ...emptyProgress(), batch: 3, learned: Object.fromEntries(all.slice(0, 14).map(w => [w.id, true])) };
+  const progress = { ...emptyProgress(), batch: 3, learned: Object.fromEntries(all.slice(0, 14).map(w => [w.id, true])),
+    difficult: Object.fromEntries(all.slice(0, 14).map(w => [w.id, true])) };
   const started = beginDaily(progress, all, d1);
   assert.equal(started.batch, 3);
   assert.equal(started.learned, progress.learned);
@@ -31,39 +32,40 @@ test('new session and marked cards resume from JSON, including on the next day',
   const saved = JSON.parse(JSON.stringify(advanceDailyNew(started, d1, true))) as DailyProgress;
   assert.equal(beginDaily(saved, words, d2), saved);
   assert.equal(session(saved).newIndex, 1);
-  assert.equal(saved.daily!.cards['約束'].marked, true);
-  const finished = advanceDailyNew(saved, d2);
+  assert.deepEqual(saved.daily!.cards, {});
+  assert.deepEqual(session(saved).reviewIds, ['約束']);
+  const second = advanceDailyNew(saved, d2);
+  assert.equal(session(second).finished, false);
+  const finished = gradeDaily(second, 'x', wrong, d2);
   assert.equal(session(finished).finished, true);
-  assert.deepEqual(finished.daily!.history, [{ day: d2, fresh: 2, reviewed: 0, correct: 0 }]);
+  assert.deepEqual(finished.daily!.history, [{ day: d2, fresh: 2, reviewed: 1, correct: 0 }]);
   assert.equal(dailyStreak(finished, d2), 1);
   assert.equal(dailyStreak(finished, '2026-12-19'), 1);
   assert.equal(dailyStreak(finished, '2026-12-20'), 0);
 });
 
-test('new words have no same-day review; spaced grades 1, 3, 7 days for mastery', () => {
-  const list = words.slice(0, 1);
-  let p = advanceDailyNew(beginDaily(emptyProgress(), list, d1), d1, true);
-  assert.equal(p.daily!.cards['約束'].step, 0);
-  assert.equal(beginDaily(p, list, d1), p);
-  for (const [step, day] of [d2, d3, d4].entries()) {
-    p = gradeDaily(beginDaily(p, list, day), right.answer, right, day);
-    assert.equal(p.daily!.cards['約束'].step, step + 1);
-    assert.equal(session(p).finished, true);
-  }
-  assert.equal(p.daily!.cards['約束'].step, MASTERY_STEP);
-  assert.equal(p.daily!.cards['約束'].due, '2027-01-11');
-  p = gradeDaily(beginDaily(p, list, '2027-01-11'), 'x', wrong, '2027-01-11');
-  assert.deepEqual(p.daily!.cards['約束'], { step: 0, due: '2027-01-12', marked: true });
+test('only first-pass misses enter the second test; its result sets the first due date', () => {
+  let p = beginDaily(emptyProgress(), words, d1);
+  p = advanceDailyNew(p, d1, true);
+  p = advanceDailyNew(p, d1, false);
+  assert.deepEqual(session(p).reviewIds, ['約束']);
+  assert.deepEqual(p.daily!.cards, {});
+  assert.deepEqual(p.learned, { '約束': true, '予定': true });
+  const passed = gradeDaily(p, '約束', right, d1);
+  assert.equal(passed.daily!.cards['約束'].due, '2026-12-20');
+  assert.equal(passed.daily!.cards['約束'].step, 0);
+  const missed = gradeDaily(p, 'x', wrong, d1);
+  assert.equal(missed.daily!.cards['約束'].due, d2);
+  assert.equal(missed.daily!.cards['予定'], undefined);
+  assert.equal(session(missed).finished, true);
 });
 
-test('ambiguity eligibility follows the regular app and feedback is durable', () => {
-  const list = [word('約束'), { ...word('予定'), r: '約定', ko: words[0].ko }];
-  const progress = { ...emptyProgress(), learned: { '約束': true, '予定': true } };
-  assert.deepEqual(dailyPlan(progress, list, d1).reviewIds, []);
-  const start = beginDaily(progress, words, d1);
-  const p = gradeDaily(start, 'bad', wrong, d1);
+test('typed feedback is saved, with no same-day retry after the second test', () => {
+  const initial = { ...emptyProgress(), learned: { '約束': true }, difficult: { '約束': true } };
+  const p = gradeDaily(beginDaily(initial, words.slice(0, 1), d1), 'bad', wrong, d1);
   assert.equal(session(p).reviewIndex, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(p)).daily.session.answers[0], { id: '約束', input: 'bad', correct: false, answer: '約束' });
+  assert.equal(beginExtraReview(p, words.slice(0, 1), d1), p);
 });
 
 test('local calendar date does not depend on ISO UTC offset', () => {
@@ -81,44 +83,35 @@ test('review eligibility does not suppress new cards, and an empty day does not 
   assert.equal(beginDaily(p, words, d2, () => false), p);
 });
 
-test('remembered new cards are not mastered: 3, 7, 14 days and three spaced successes', () => {
+test('known on first pass never enters the automatic review queue', () => {
   const list = words.slice(0, 1);
-  let p = advanceDailyNew(beginDaily(emptyProgress(), list, d1), d1, false);
+  const p = advanceDailyNew(beginDaily(emptyProgress(), list, d1), d1, false);
+  assert.deepEqual(p.daily!.cards, {});
+  assert.equal(dailyPlan(p, list, d2).finished, true);
+  assert.equal(dailyPlan(p, list, '2027-02-01').finished, true);
+});
+
+test('after the first test three spaced successes increase mastery', () => {
+  const list = words.slice(0, 1);
+  let p = advanceDailyNew(beginDaily(emptyProgress(), list, d1), d1, true);
+  p = gradeDaily(p, '約束', right, d1);
   const card = () => p.daily!.cards['約束'];
   assert.equal(card().due, '2026-12-20');
-  assert.equal(card().step, 0);
-  assert.equal(dailyPlan(p, list, d2).finished, true);
-  for (const [step, expected] of ['2026-12-27', '2027-01-10', '2027-01-24'].entries()) {
+  for (const expected of ['2026-12-27', '2027-01-10', '2027-01-24']) {
     const day = card().due;
     p = gradeDaily(beginDaily(p, list, day), right.answer, right, day);
-    assert.equal(card().step, step + 1);
     assert.equal(card().due, expected);
   }
   assert.equal(card().step, MASTERY_STEP);
 });
 
-test('self-rating after a typed grade changes the due date but cannot change the score', () => {
-  const list = words.slice(0, 1);
-  const already = { ...emptyProgress(), learned: { '約束': true } };
-  for (const grade of [right, wrong]) {
-    const graded = gradeDaily(beginDaily(already, list, d1), 'x', grade, d1);
-    const changed = scheduleRecall(graded, '約束', d1, !grade.correct);
-    assert.deepEqual(changed.daily!.history, graded.daily!.history);
-    assert.deepEqual(session(changed).answers, session(graded).answers);
-    assert.equal(changed.daily!.cards['約束'].due, grade.correct ? d2 : '2026-12-20');
-    assert.equal(changed.daily!.cards['約束'].step, 0);
-    assert.equal(Boolean(changed.difficult['約束']), grade.correct);
-  }
-});
-
 test('ambiguous scheduled cards return as flashcards instead of disappearing or fabricating scores', () => {
   const list = words.slice(0, 1);
   const marked = advanceDailyNew(beginDaily(emptyProgress(), list, d1), d1, true);
-  const active = beginDaily(marked, list, d2, () => false);
+  const active = marked;
   assert.deepEqual(session(active).reviewIds, ['約束']);
-  assert.equal(advanceReviewCard(active, d1, true), active);
   const finished = advanceReviewCard(active, d2, true);
-  assert.deepEqual(finished.daily!.history.at(-1), { day: d2, reviewed: 0, correct: 0, fresh: 0, cardReviews: 1 });
+  assert.deepEqual(finished.daily!.history.at(-1), { day: d2, reviewed: 0, correct: 0, fresh: 1, cardReviews: 1 });
   assert.equal(finished.daily!.cards['約束'].due, d3);
   assert.deepEqual(finished.difficult, {});
 });

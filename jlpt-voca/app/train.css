@@ -264,12 +264,9 @@ body:has(.use-kana-pad) .source-footer { display: none; }
     margin-bottom: calc(72px + env(safe-area-inset-bottom));
   }
 }
-/* A pair of equal tap targets; the calendar label remains legible on 320px screens. */
+/* Equal tap targets, even on a narrow phone. */
 .recall-actions > button:is(.app-primary, .app-secondary) {
-  flex: 1 1 0; flex-direction: column; gap: 2px; padding: 10px 4px;
+  flex: 1 1 0; padding: 10px 4px;
   font-size: clamp(14px, 4.1vw, 17px); line-height: 1.35;
 }
-.recall-actions small { font-size: 13px; font-weight: 650; }
-.recall-actions .app-primary small { color: #eee9ff; }
 .recall-more { width: 100%; margin-top: 15px; }
-.word-due { display: block; font-size: 13px; font-weight: 700; color: var(--violet-dark); }

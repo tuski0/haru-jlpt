@@ -1,4 +1,4 @@
-import { localDay, scheduleBatchRecall, type DailyProgress } from './daily.ts';
+import { localDay, recordBatchFirstPass, scheduleBatchRecall, type DailyProgress } from './daily.ts';
 
 export type Grade = { correct: boolean; answer: string };
 type Attempt = Grade & { id: string; input: string; round: number };
@@ -41,8 +41,9 @@ export function classifyWord(progress: DailyProgress, ids: string[], known: bool
   const oldReview = progress.phase === 'review';
   const id = oldReview ? progress.review[progress.reviewIndex] : ids[progress.position];
   if (!id || progress.phase === 'home') return progress;
-  const next = scheduleBatchRecall(progress, id, day, known, oldReview || Boolean(progress.daily?.cards[id]));
-  next.learned = { ...progress.learned, [id]: true };
+  const next = oldReview
+    ? scheduleBatchRecall(progress, id, day, known, true)
+    : recordBatchFirstPass(progress, id, day, known);
   // Existing saved reviews can finish, but a new batch never starts a
   // second pass immediately after rating the last card.
   if (oldReview) {
@@ -51,7 +52,7 @@ export function classifyWord(progress: DailyProgress, ids: string[], known: bool
   } else if (next.position + 1 === ids.length) {
     next.review = [];
     next.reviewIndex = 0;
-    next.pending = [...next.pending, next.batch];
+    if (ids.some(item => next.difficult[item] && !next.daily?.cards[item])) next.pending = [...next.pending, next.batch];
     next.batch++;
     next.position = 0;
     next.phase = 'home';
@@ -71,7 +72,9 @@ export function applyGrade(progress: DailyProgress, input: string, grade: Grade,
   const ids = activeQuizIds(quiz);
   const id = ids[quiz.index];
   if (!id) return progress;
-  const next = scheduleBatchRecall(progress, id, day, grade.correct, true);
+  const hasSchedule = Boolean(progress.daily?.cards[id]);
+  const next = scheduleBatchRecall(progress, id, day, grade.correct, hasSchedule,
+    hasSchedule || Boolean(progress.difficult[id]) || !grade.correct);
   const index = quiz.index + 1;
   next.quiz = index >= ids.length ? null : {
     ...quiz, index,

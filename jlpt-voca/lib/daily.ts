@@ -1,8 +1,8 @@
-import { offset, scheduleRecall, type DailyCard } from './spacing.ts';
+import { offset, recordFirstPass, scheduleRecall, type DailyCard } from './spacing.ts';
 export { localDay, MASTERY_STEP, type DailyCard } from './spacing.ts';
 import type { AnswerMode } from './japanese.ts';
 import type { Grade, Progress } from './progress.ts';
-import { questionHint, type Word } from './vocabulary.ts';
+import type { Word } from './vocabulary.ts';
 
 export const DAILY_NEW_LIMIT = 10;
 export const DAILY_REVIEW_LIMIT = 10;
@@ -26,14 +26,14 @@ export type DailyProgress = Progress & {
   };
 };
 
-export function dueReviews(progress: DailyProgress, words: Word[], day: string, canReview?: (id: string) => boolean): string[] {
+export function dueReviews(progress: DailyProgress, words: Word[], day: string): string[] {
   const cards = progress.daily?.cards ?? {};
   return words
     .filter(word => {
       const card = cards[word.id];
       // A scheduled but ambiguous quiz returns as a self-rated flashcard.
       if (card) return card.due <= day;
-      return progress.learned[word.id] && (canReview ? canReview(word.id) : questionHint(word, words).eligible);
+      return progress.difficult[word.id];
     })
     .sort((a, b) => {
       // Existing non-daily words have no due date; scheduled cards go first.
@@ -56,7 +56,7 @@ export function dailyPlan(progress: DailyProgress, words: Word[], day: string, c
   const newIds = words
     .filter(word => !cards[word.id] && !progress.learned[word.id])
     .slice(0, DAILY_NEW_LIMIT).map(word => word.id);
-  const reviewIds = dueReviews(progress, words, day, canReview).slice(0, DAILY_REVIEW_LIMIT);
+  const reviewIds = dueReviews(progress, words, day).slice(0, DAILY_REVIEW_LIMIT);
 
   return {
     day, newIds, reviewIds, newIndex: 0, reviewIndex: 0, answers: [],
@@ -76,7 +76,7 @@ export function beginDaily(progress: DailyProgress, words: Word[], day: string, 
 export function beginExtraReview(progress: DailyProgress, words: Word[], day: string, canReview?: (id: string) => boolean): DailyProgress {
   const daily = progress.daily;
   if (!daily?.session?.finished || daily.session.day !== day) return progress;
-  const reviewIds = dueReviews(progress, words, day, canReview).slice(0, DAILY_REVIEW_LIMIT);
+  const reviewIds = dueReviews(progress, words, day).slice(0, DAILY_REVIEW_LIMIT);
   if (!reviewIds.length) return progress;
   const session = { day, newIds: [], newIndex: 0, reviewIds, reviewIndex: 0, answers: [], finished: false };
   return { ...progress, daily: { ...daily, session } };
@@ -109,30 +109,43 @@ export function advanceDailyNew(progress: DailyProgress, day: string, mark = fal
   const session = daily?.session;
   const id = session?.newIds[session.newIndex];
   if (!daily || !session || session.finished || !id) return progress;
-  const next = scheduleRecall(progress, id, day, !mark);
-  return finalize({ ...next, daily: { ...next.daily!, session: { ...session, newIndex: session.newIndex + 1 } } }, day);
+  const next = recordFirstPass(progress, id, !mark);
+  const reviewIds = mark && !daily.cards[id] && !session.reviewIds.includes(id)
+    ? [...session.reviewIds, id] : session.reviewIds;
+  return finalize({ ...next, daily: { ...daily, session: { ...session, reviewIds, newIndex: session.newIndex + 1 } } }, day);
 }
 
 export function advanceReviewCard(progress: DailyProgress, day: string, remembered: boolean): DailyProgress {
   const session = progress.daily?.session;
   const id = session?.reviewIds[session.reviewIndex];
-  if (!session || session.finished || session.newIndex < session.newIds.length || !id || progress.daily!.cards[id]?.due > day) return progress;
-  const next = scheduleRecall(progress, id, day, remembered, true);
+  if (!session || session.finished || session.newIndex < session.newIds.length || !id || (progress.daily!.cards[id]?.due ?? day) > day) return progress;
+  const next = scheduleRecall(progress, id, day, remembered, Boolean(progress.daily!.cards[id]));
   return finalize({ ...next, daily: { ...next.daily!, session: { ...session, reviewIndex: session.reviewIndex + 1 } } }, day);
 }
 
 // A paused daily lesson may have reserved a card just rated in the library.
 // Keep completed entries, typed scores and cursors intact; remove only that
 // pending copy, or the learner would meet it twice (and could not grade it).
-export function scheduleBatchRecall(progress: DailyProgress, id: string, day: string, remembered: boolean, review: boolean): DailyProgress {
-  const next = scheduleRecall(progress, id, day, remembered, review);
-  const session = next.daily!.session;
+export function scheduleBatchRecall(progress: DailyProgress, id: string, day: string, remembered: boolean, review: boolean, shouldSchedule = review || !remembered): DailyProgress {
+  const next = shouldSchedule
+    ? scheduleRecall(recordFirstPass(progress, id, remembered), id, day, remembered, review)
+    : recordFirstPass(progress, id, remembered);
+  return removePendingFromDaily(next, id, day, true);
+}
+
+export function recordBatchFirstPass(progress: DailyProgress, id: string, day: string, known: boolean): DailyProgress {
+  return removePendingFromDaily(recordFirstPass(progress, id, known), id, day, false);
+}
+
+function removePendingFromDaily(next: DailyProgress, id: string, day: string, removeReview: boolean): DailyProgress {
+  const daily = next.daily;
+  const session = daily?.session;
   if (!session || session.finished) return next;
   const newIds = session.newIds.filter((item, i) => i < session.newIndex || item !== id);
-  const reviewIds = session.reviewIds.filter((item, i) => i < session.reviewIndex || item !== id);
+  const reviewIds = removeReview ? session.reviewIds.filter((item, i) => i < session.reviewIndex || item !== id) : session.reviewIds;
   if (newIds.length === session.newIds.length && reviewIds.length === session.reviewIds.length) return next;
-  if (!newIds.length && !reviewIds.length) return { ...next, daily: { ...next.daily!, session: null } };
-  return finalize({ ...next, daily: { ...next.daily!, session: { ...session, newIds, reviewIds } } }, day);
+  if (!newIds.length && !reviewIds.length) return { ...next, daily: { ...daily!, session: null } };
+  return finalize({ ...next, daily: { ...daily!, session: { ...session, newIds, reviewIds } } }, day);
 }
 
 export function gradeDaily(progress: DailyProgress, input: string, grade: Grade, day: string, mode?: AnswerMode): DailyProgress {
@@ -145,7 +158,7 @@ export function gradeDaily(progress: DailyProgress, input: string, grade: Grade,
   const card = daily.cards[id];
   // Rollback of a device clock or an early action does not count toward mastery.
   if (card && card.due > day) return progress;
-  const next = scheduleRecall(progress, id, day, grade.correct, true);
+  const next = scheduleRecall(progress, id, day, grade.correct, Boolean(card));
   return finalize({
     ...next,
     daily: {

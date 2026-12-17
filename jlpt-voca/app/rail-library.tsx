@@ -1,10 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { dailyStreak, localDay, MASTERY_STEP, type DailyCard, type DailyProgress } from '../lib/daily';
+import { dailyStreak, localDay, MASTERY_STEP, type DailyProgress } from '../lib/daily';
 import type { Level, Word } from '../lib/vocabulary';
 import { legacyUrl, RailIcon } from './rail-design';
-import KanjiDetails from './kanji-details';
 
 const PAGE_SIZE = 30;
 const normalizeSearch = (value: string) => value
@@ -13,16 +12,7 @@ const normalizeSearch = (value: string) => value
   .toLowerCase()
   .trim();
 
-function WordDue({ card }: { card?: DailyCard }) {
-  if (!card) return null;
-  return <small className="word-due">
-    {card.marked ? '다시 보기' : '복습'} · <time dateTime={card.due}>
-      {card.due <= localDay() ? '오늘' : card.due.slice(5).replace('-', '/')}
-    </time>
-  </small>;
-}
-
-export function RailLibrary({ level, words, progress, onBatch }: { level: Level; words: Word[]; progress: DailyProgress; onBatch: () => void }) {
+export function RailLibrary({ level, words, onBatch }: { level: Level; words: Word[]; onBatch: () => void }) {
   const [query, setQuery] = useState('');
   const [visible, setVisible] = useState(PAGE_SIZE);
   const needle = normalizeSearch(query);
@@ -50,12 +40,9 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
     </section>}
     <section className="app-sheet word-list" aria-label="단어 목록">
       {results.length ? <ul>
-        {results.slice(0, visible).map(word => <li className="shelf-entry" key={word.id}>
-          <div className="shelf-row">
+        {results.slice(0, visible).map(word => <li className="shelf-row" key={word.id}>
             <div><strong lang="ja">{word.w}</strong><small lang="ja">{word.r}</small></div>
-            <span>{word.ko}<WordDue card={progress.daily?.cards[word.id]} /></span>
-          </div>
-          <KanjiDetails text={word.w} />
+            <span>{word.ko}</span>
         </li>)}
       </ul> : <p>검색 결과가 없어요. 다른 단어나 읽기로 찾아보세요.</p>}
       {visible < results.length && <button type="button" className="rail-secondary" onClick={() => setVisible(n => n + PAGE_SIZE)}>단어 더 보기</button>}

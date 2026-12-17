@@ -11,7 +11,7 @@ const learning = () => ({ ...emptyProgress(), phase: 'learn' as const });
 const quiz = () => ({ ids, index: 0, wrong: [], round: 0, attempts: [] });
 const right = { correct: true, answer: '弐' }, miss = { correct: false, answer: '壱' };
 
-test('short batch queues a test, schedules all words independently and does not immediately repeat misses', () => {
+test('short batch queues only unknown words and does not schedule on the first pass', () => {
   const state = learning();
   const first = classifyWord(state, ids, false, day);
   assert.equal(first.position, 1);
@@ -23,13 +23,12 @@ test('short batch queues a test, schedules all words independently and does not 
   assert.equal(last.batch, 1);
   assert.equal(last.position, 0);
   assert.equal(last.phase, 'home');
-  assert.equal(last.daily!.cards.one.due, tomorrow);
-  assert.equal(last.daily!.cards.two.due, later);
-  assert.equal(dailyPlan(last, list, day).finished, true);
-  assert.deepEqual(dailyPlan(last, list, tomorrow).reviewIds, ['one']);
-  const reviewed = gradeDaily(beginDaily(last, list, tomorrow), '壱', right, tomorrow);
+  assert.equal(last.daily, undefined);
+  assert.deepEqual(dailyPlan(last, list, day).reviewIds, ['one']);
+  const reviewed = gradeDaily(beginDaily(last, list, day), '壱', right, day);
   assert.deepEqual(reviewed.difficult, {});
-  assert.deepEqual(dailyPlan(reviewed, list, later).reviewIds, ['two']);
+  assert.equal(reviewed.daily!.cards.one.due, later);
+  assert.equal(reviewed.daily!.cards.two, undefined);
   assert.deepEqual(state, learning());
 });
 
@@ -62,7 +61,7 @@ test('saved quiz advances once, no immediate wrong round; previously running rou
 });
 
 test('library grades cannot silently grant mastery by repeatedly practicing early', () => {
-  let p = classifyWord(learning(), ['one'], true, day);
+  let p = classifyWord(learning(), ['one'], false, day);
   for (let i = 0; i < 5; i++) {
     p = applyGrade({ ...p, quiz: { ...quiz(), ids: ['one'] } }, '壱', right, day);
   }
@@ -84,11 +83,20 @@ test('a paused daily lesson skips only pending cards already rated in a batch', 
   assert.equal(allCovered.daily!.session, null);
   assert.deepEqual(allCovered.daily!.history, []);
 
-  const active = beginDaily({ ...learning(), learned: { two: true } }, list, day);
+  const active = beginDaily({ ...learning(), learned: { two: true }, difficult: { two: true } }, list, day);
   const oneDone = advanceDailyNew(active, day, true);
-  const finished = applyGrade({ ...oneDone, quiz: { ...quiz(), ids: ['two'] } }, '弐', right, day);
+  const afterBatch = applyGrade({ ...oneDone, quiz: { ...quiz(), ids: ['two'] } }, '弐', right, day);
+  assert.equal(afterBatch.daily!.session!.finished, false);
+  assert.deepEqual(afterBatch.daily!.session!.newIds, ['one']);
+  assert.deepEqual(afterBatch.daily!.session!.reviewIds, ['one']);
+  const finished = gradeDaily(afterBatch, '壱', right, day);
   assert.equal(finished.daily!.session!.finished, true);
-  assert.deepEqual(finished.daily!.session!.newIds, ['one']);
-  assert.deepEqual(finished.daily!.session!.reviewIds, []);
-  assert.deepEqual(finished.daily!.history, [{ day, fresh: 1, reviewed: 0, correct: 0 }]);
+  assert.deepEqual(finished.daily!.history, [{ day, fresh: 1, reviewed: 1, correct: 1 }]);
+});
+
+test('correct optional practice of an already known word creates no schedule', () => {
+  const p = classifyWord(learning(), ['one'], true, day);
+  const graded = applyGrade({ ...p, quiz: { ...quiz(), ids: ['one'] } }, '壱', right, day);
+  assert.equal(graded.daily, undefined);
+  assert.deepEqual(graded.pending, []);
 });

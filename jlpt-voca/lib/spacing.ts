@@ -30,6 +30,17 @@ export function nextRecall(card: DailyCard | undefined, day: string, remembered:
   return { step, due: offset(day, interval), marked: false, interval };
 }
 
+// A first pass records familiarity, not a review date. Keep established
+// schedules if a word is encountered again in a different study mode.
+export function recordFirstPass(progress: DailyProgress, id: string, known: boolean): DailyProgress {
+  const difficult = { ...progress.difficult };
+  if (!progress.daily?.cards[id]) {
+    if (known) delete difficult[id];
+    else difficult[id] = true;
+  }
+  return { ...progress, difficult, learned: { ...progress.learned, [id]: true } };
+}
+
 export function scheduleRecall(progress: DailyProgress, id: string, day: string, remembered: boolean, review = false): DailyProgress {
   const daily = progress.daily ?? { cards: {}, session: null, history: [] };
   const card = nextRecall(daily.cards[id], day, remembered, review);

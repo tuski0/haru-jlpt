@@ -1,7 +1,5 @@
 import { useEffect } from 'react';
 import type { AnswerMode } from '../lib/japanese';
-import RecallActions from './recall-actions';
-import type { DailyCard } from '../lib/spacing';
 import type { Grade } from '../lib/progress';
 import type { Word } from '../lib/vocabulary';
 import { QuizAnswerForm, QuizModePicker, useJapaneseQuizInput } from './japanese-quiz-input';
@@ -17,10 +15,9 @@ export type BatchFeedback = {
   round: number;
 };
 
-export default function RailBatchQuiz({ word, feedback, card, index, count, round, hint, busy, onFocus, onPause, onSubmit, onNext }: {
+export default function RailBatchQuiz({ word, feedback, index, count, round, hint, busy, onFocus, onPause, onSubmit, onNext }: {
   word?: Word | false | null;
   feedback?: BatchFeedback;
-  card?: DailyCard;
   index: number;
   count: number;
   round: number;
@@ -29,7 +26,7 @@ export default function RailBatchQuiz({ word, feedback, card, index, count, roun
   onFocus: (active: boolean) => void;
   onPause: () => void;
   onSubmit: (input: string, mode: AnswerMode, skip?: boolean) => void;
-  onNext: (remembered: boolean) => void;
+  onNext: () => void;
 }) {
   const prompt = feedback?.word ?? word;
   const answer = useJapaneseQuizInput(word, Boolean(word && !feedback), busy);
@@ -74,7 +71,7 @@ export default function RailBatchQuiz({ word, feedback, card, index, count, roun
         {!feedback && <p className="lesson-instruction">{answer.mode === 'reading' ? '영문으로 읽기를 입력하면 가나로 바뀌어요.' : '뜻에 맞는 일본어 표기를 써 보세요.'}</p>}
         <h1 className="app-kr-word">{prompt.ko}</h1>
         {!feedback && hint && <p className="lesson-hint lesson-clue">힌트 · <strong>{hint}</strong></p>}
-        {feedback && <KanjiDetails text={prompt.w} />}
+        {feedback && <KanjiDetails key={prompt.id} text={prompt.w} />}
       </div>
     </div>
     <div className={feedback ? `lesson-dock dock-feedback ${feedback.grade.correct ? 'answer-right' : 'answer-wrong'}` : 'lesson-dock'}>
@@ -85,10 +82,10 @@ export default function RailBatchQuiz({ word, feedback, card, index, count, roun
             {feedback.mode === 'reading' && feedback.grade.answer !== prompt.w && <span lang="ja">{prompt.w}</span>}
           </p></div>
         </div>
-        <RecallActions busy={busy} card={card} graded={feedback.grade.correct} onRate={remembered => {
+        <div className="lesson-actions"><button type="button" className="app-primary" disabled={busy} onClick={() => {
           answer.reset();
-          onNext(remembered);
-        }} />
+          onNext();
+        }}>다음 <RailIcon name="arrow" /></button></div>
       </> : <QuizAnswerForm answer={answer} onGrade={onSubmit} onSkip={() => onSubmit('', answer.mode, true)} />}
     </div>
   </section>;
