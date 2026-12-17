@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { editKana, gradeJapanese, isAnswerMode, toHiragana, toKatakana } from '../lib/japanese.ts';
+import { editKana, gradeJapanese, isAnswerMode, previewReading, toHiragana, toKatakana } from '../lib/japanese.ts';
 import type { Word } from '../lib/vocabulary.ts';
 
 const { words } = JSON.parse(readFileSync(new URL('../jlpt-words.json', import.meta.url), 'utf8')) as { words: Word[] };
@@ -35,4 +35,27 @@ test('kana input handles cursor insertion, selection replacement, and backspace'
   assert.deepEqual(editKana('あいお', 1, 3, { type: 'insert', text: 'ぢ' }), { text: 'あぢ', caret: 2 });
   assert.deepEqual(editKana('あお', 2, 2, { type: 'backspace' }), { text: 'あ', caret: 1 });
   assert.deepEqual(editKana('あお', 0, 0, { type: 'backspace' }), { text: 'あお', caret: 0 });
+});
+
+
+test('romaji preview handles doubled consonants, digraphs, terminal n, and native kana', () => {
+  for (const [raw, expected] of [
+    ['gakkou', 'がっこう'], ['shippo', 'しっぽ'], ['chigau', 'ちがう'], ['tsuki', 'つき'],
+    ['kyou', 'きょう'], ['konnichiha', 'こんにちは'], ['kanpai', 'かんぱい'], ['pan', 'ぱん'],
+    ['pann', 'ぱん'], ["kan’yaku", 'かんやく'], ['ａｋｅｒｕ', 'あける'],
+    ['ｺｰﾋｰ', 'こーひー'], ['あけru', 'あける'], ['ｎｎ', 'ん'],
+  ]) assert.deepEqual(previewReading(raw), { kana: expected, complete: true });
+  for (const raw of ['s', 'sh', 'akes', 'ａｋｅｓ', 'けr', 'あける。', '   ', '開ける']) {
+    assert.equal(previewReading(raw).complete, false);
+  }
+  assert.equal(previewReading('akes').kana, 'あけs');
+});
+
+test('reading grade accepts romaji only when the generated reading matches the stored list', () => {
+  const word = words.find(item => item.w === '開ける')!;
+  assert.equal(gradeJapanese(word, 'akeru', 'reading').correct, true);
+  assert.equal(gradeJapanese(word, 'akerus', 'reading').correct, false);
+  assert.equal(gradeJapanese(word, 'akeru', 'spelling').correct, false);
+  assert.equal(gradeJapanese(word, '開ける', 'reading').correct, false);
+  assert.equal(gradeJapanese(word, '開ける', 'spelling').correct, true);
 });

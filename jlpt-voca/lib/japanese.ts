@@ -1,3 +1,4 @@
+import { toHiragana as romanToHiragana } from 'wanakana';
 import type { Grade } from './progress.ts';
 import { isCorrectAnswer, type Word } from './vocabulary.ts';
 
@@ -20,15 +21,28 @@ export function toKatakana(value: string): string {
 }
 
 const normalizedReading = (value: string) => toHiragana(value).replace(/[\s・]/gu, '');
+
+export function previewReading(raw: string): { kana: string; complete: boolean } {
+  const input = toHiragana(raw).trim().toLowerCase().replace(/[‘’]/gu, "'");
+  const kana = input.replace(/[a-z'-]+/gu, token => {
+    // Non-IME mode handles words like konnichiha and terminal n. A double n
+    // at the end (e.g. pann) is also a conventional way to type one ん.
+    const roman = token.replace(/(^|[^n])nn$/u, '$1n');
+    return romanToHiragana(roman, { convertLongVowelMark: false });
+  });
+  // Leave unsupported or unfinished fragments visible, and never grade just
+  // their valid prefix (e.g. "akes" must not be graded as "あけ").
+  return { kana, complete: /^[ぁ-ゖゝゞー]+$/u.test(normalizedReading(kana)) };
+}
 export const readingOptions = (word: Word) => (word.readings ?? []).filter(value => typeof value === 'string' && value.trim().length > 0);
 export const expectedAnswer = (word: Word, mode: AnswerMode): string =>
   mode === 'reading' ? readingOptions(word).join(' · ') : word.w;
 
 export function gradeJapanese(word: Word, input: string, mode: AnswerMode = 'spelling'): Grade {
   if (mode === 'spelling') return { correct: isCorrectAnswer(input, word), answer: word.w };
-  const reading = normalizedReading(input);
-  const correct = /^[ぁ-ゖゝゞー]+$/u.test(reading)
-    && readingOptions(word).some(stored => normalizedReading(stored) === reading);
+  const draft = previewReading(input);
+  const reading = normalizedReading(draft.kana);
+  const correct = draft.complete && readingOptions(word).some(stored => normalizedReading(stored) === reading);
   return { correct, answer: expectedAnswer(word, 'reading') };
 }
 

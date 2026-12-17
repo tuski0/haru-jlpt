@@ -83,6 +83,17 @@ try {
     if (!key) return false; key.click(); return true;
   })()`));
 
+  async function hardwareKey(key) {
+    const alpha = /^[a-z]$/.test(key);
+    const code = alpha ? `Key${key.toUpperCase()}` : key;
+    const windowsVirtualKeyCode = alpha ? key.toUpperCase().charCodeAt(0) : { Backspace: 8, Enter: 13 }[key];
+    const params = { key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode };
+    await call('Input.dispatchKeyEvent', { ...params, type: 'keyDown', ...(alpha ? { text: key, unmodifiedText: key } : {}) });
+    await call('Input.dispatchKeyEvent', { ...params, type: 'keyUp' });
+  }
+  const readValue = expected => until(`Expected intact raw input: ${expected}`, () => evaluate(`document.querySelector('#rail-answer')?.value === ${JSON.stringify(expected)}`));
+  const seesKana = expected => until(`Expected kana preview: ${expected}`, () => evaluate(`document.querySelector('.kana-preview output')?.textContent === ${JSON.stringify(expected)}`));
+
   await call('Page.enable');
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await call('Page.navigate', { url });
@@ -197,8 +208,11 @@ try {
     await click('읽기·뜻 보기');
     await click(i === 9 ? '복습 시작' : '다음 단어');
   }
-  await body('일본어 답안');
+  await body('일본어 읽기 답안');
   await verifyResponsiveAction('.lesson-answer .app-primary');
+  assert.equal(await evaluate("document.querySelector('.quiz-modes button[aria-pressed=true]').innerText"), '읽기');
+  assert.equal(await evaluate("document.querySelector('#rail-answer').inputMode"), 'text');
+  assert.equal(await evaluate("document.querySelector('.kana-pad')"), null);
   assert.equal(await evaluate('document.querySelector("button[form=rail-quiz-form]").disabled'), true);
   // CDP cannot open a real phone keyboard; simulate its focused visual viewport only.
   await evaluate(`(() => {
@@ -222,16 +236,34 @@ try {
     const event = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true });
     document.getElementById('rail-answer').dispatchEvent(event); return event.defaultPrevented;
   })()`), true);
+  await call('Input.imeSetComposition', { text: 'あ', selectionStart: 1, selectionEnd: 1 });
+  await readValue('あ');
+  assert.equal(await evaluate('document.querySelector("button[form=rail-quiz-form]").disabled'), true);
+  await call('Input.insertText', { text: 'あ' });
+  await seesKana('あ');
+  await hardwareKey('Backspace');
+  await hardwareKey('s');
+  await readValue('s');
+  await seesKana('s');
+  await body('아직 바뀌지 않은 글자가 있어요');
+  assert.equal(await evaluate('document.querySelector("button[form=rail-quiz-form]").disabled'), true);
+  await hardwareKey('Backspace');
+  await hardwareKey('a');
+  await readValue('a');
+  await seesKana('あ');
+  await hardwareKey('a');
+  await readValue('aa');
+  await seesKana('ああ');
+  await until('Romaji preview moved native confirm underneath the keyboard', () => evaluate("document.querySelector('button[form=rail-quiz-form]').getBoundingClientRect().bottom <= 512"));
   await evaluate(`document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'));`);
   await until('Focus layout did not reset after blur', () => evaluate("document.querySelector('.has-os-keyboard') === null"));
-  await typeText('rail-answer', 'ああ');
   await click('정답 확인');
   await body('정답이에요!');
   await body('3일 뒤 복습');
   await click('다음 문제');
   await body('만나다');
   assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
-  await click('읽기 · 앱 키보드');
+  await click('앱 키보드 열기');
   await body('히라가나');
   assert.equal(await evaluate("document.querySelector('#rail-answer').inputMode"), 'none');
   await click('가타카나');
@@ -244,7 +276,12 @@ try {
   await click('한자 상세 보기');
   await until('After grading should display kanji', () => evaluate("document.querySelector('.kanji-detail-glyph')?.innerText === '会'"));
   await click('다음 문제');
-  await click('모르겠어요');
+  await click('표기');
+  await body('일본어 답안');
+  assert.equal(await evaluate("document.querySelector('.kana-pad')"), null);
+  await typeText('rail-answer', 'あお');
+  assert.equal(await evaluate("document.querySelector('.kana-preview')"), null);
+  await click('정답 확인');
   await body('다음 복습 때 다시 볼게요.');
   await body('내일 다시 복습');
   const recorded = await evaluate(`(() => {
@@ -256,13 +293,15 @@ try {
     };
   })()`);
   assert.equal(recorded.session.answers[0].correct, true);
-  assert.equal(recorded.session.answers[0].mode, 'spelling');
+  assert.equal(recorded.session.answers[0].mode, 'reading');
+  assert.equal(recorded.session.answers[0].input, 'aa');
   assert.equal(recorded.session.answers[1].correct, true);
   assert.equal(recorded.session.answers[1].mode, 'reading');
   assert.equal(recorded.session.answers[2].correct, false);
+  assert.equal(recorded.session.answers[2].mode, 'spelling');
   assert.equal(recorded.mastered, 0);
   assert.equal(recorded.legacy, 'legacy-test-record');
-  console.log('Chromium production smoke passed: 320/390/430/1280/1440 layouts; search and real records; full focus mode; reload/resume; completion; next-day strict spelling and app-only reading; simulated native viewport; numbered/animated kanji; legacy and 30-card flows.');
+  console.log('Chromium production smoke passed: 320/390/430/1280/1440 layouts; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling and optional kana pad; simulated native viewport; numbered/animated kanji; legacy and 30-card flows.');
 } finally {
   ws?.close();
   browser.kill();
