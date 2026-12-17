@@ -39,7 +39,7 @@ export const expectedAnswer = (word: Word, mode: AnswerMode): string =>
   mode === 'reading' ? readingOptions(word).join(' · ') : word.w;
 
 export function gradeJapanese(word: Word, input: string, mode: AnswerMode = 'spelling'): Grade {
-  if (mode === 'spelling') return { correct: isCorrectAnswer(input, word), answer: word.w };
+  if (mode === 'spelling') return { correct: isCorrectAnswer(input, word), answer: word.spellings?.length ? word.spellings.join(' · ') : word.w };
   const draft = previewReading(input);
   const reading = normalizedReading(draft.kana);
   const correct = draft.complete && readingOptions(word).some(stored => normalizedReading(stored) === reading);

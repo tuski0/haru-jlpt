@@ -1,5 +1,5 @@
 export type Level = 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
-export type Word = { id: string; w: string; r: string; readings?: string[]; ko: string; levels: string[]; order: Record<string, number>; note?: string };
+export type Word = { id: string; w: string; r: string; readings?: string[]; ko: string; levels: string[]; order: Record<string, number>; note?: string; spellings?: string[]; readingOnly?: boolean };
 export function wordsForLevel(words: Word[], level: Level): Word[] {
   return words.filter(word => word.levels.includes(level)).sort((a, b) => a.order[level] - b.order[level]);
 }
@@ -8,7 +8,9 @@ export function wordBatch(words: Word[], level: Level, batchIndex: number): Word
   return wordsForLevel(words, level).slice(batchIndex * 30, (batchIndex + 1) * 30);
 }
 export function isCorrectAnswer(input: string, word: Word): boolean {
-  return input.trim().normalize('NFC') === word.w.trim().normalize('NFC');
+  const typed = input.trim().normalize('NFC');
+  if (!typed || word.readingOnly) return false;
+  return (word.spellings?.length ? word.spellings : [word.w]).some(spelling => spelling.trim().normalize('NFC') === typed);
 }
 export function questionHint(word: Word, levelWords: Word[]): { hint: string; eligible: boolean } {
   const matches = levelWords.filter(other => other.ko.trim() === word.ko.trim());

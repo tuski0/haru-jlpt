@@ -15,7 +15,8 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
   const field = useRef<HTMLInputElement>(null);
   const caret = useRef({ start: 0, end: 0 });
   const readingAvailable = Boolean(word && readingOptions(word).length);
-  const modeInUse = readingAvailable ? mode : 'spelling';
+  const spellingAvailable = !word || !word.readingOnly;
+  const modeInUse = !spellingAvailable && readingAvailable ? 'reading' : readingAvailable ? mode : 'spelling';
   const draft = modeInUse === 'reading' ? previewReading(input) : undefined;
   const ready = !isComposing && Boolean(input.trim()) && (draft?.complete ?? true);
   const showKana = active && modeInUse === 'reading' && kanaOpen;
@@ -32,7 +33,7 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
     caret.current = { start: 0, end: 0 };
   }
   function choose(next: AnswerMode) {
-    if (modeInUse === next || busy) return;
+    if (modeInUse === next || busy || (next === 'spelling' && !spellingAvailable)) return;
     field.current?.blur();
     setMode(next);
     setKanaOpen(false);
@@ -58,7 +59,7 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
   }
 
   return {
-    input, setInput, mode: modeInUse, readingAvailable, busy, choose, toggleKana, showKana, reset, composing, isComposing, setIsComposing,
+    input, setInput, mode: modeInUse, readingAvailable, spellingAvailable, busy, choose, toggleKana, showKana, reset, composing, isComposing, setIsComposing,
     ready, draft, field, updateCaret, tapKana, style,
     classNames: [showKana && 'use-kana-pad', keyboardViewport && 'has-os-keyboard'].filter(Boolean).join(' '),
   };
@@ -68,7 +69,7 @@ type AnswerInput = ReturnType<typeof useJapaneseQuizInput>;
 export function QuizModePicker({ answer }: { answer: AnswerInput }) {
   return <div className="quiz-modes" role="group" aria-label="복습 채점 방식">
     <button type="button" disabled={answer.busy || !answer.readingAvailable} aria-pressed={answer.mode === 'reading'} onClick={() => answer.choose('reading')}>읽기</button>
-    <button type="button" disabled={answer.busy} aria-label="표기 · 한자 포함" aria-pressed={answer.mode === 'spelling'} onClick={() => answer.choose('spelling')}>표기</button>
+    <button type="button" disabled={answer.busy || !answer.spellingAvailable} title={answer.spellingAvailable ? undefined : "이 단어는 읽기만 연습해요."} aria-label="표기 · 한자 포함" aria-pressed={answer.mode === 'spelling'} onClick={() => answer.choose('spelling')}>표기</button>
   </div>;
 }
 export function QuizAnswerForm({ answer, onGrade, onSkip }: {
