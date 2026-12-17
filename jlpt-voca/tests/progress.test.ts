@@ -112,5 +112,54 @@ test('standalone tests start cold and save a score without altering daily progre
   assert.deepEqual(done.learned, {});
   assert.deepEqual(done.difficult, {});
   assert.equal(done.quiz, null);
-  assert.deepEqual(done.tests, [{ day, correct: 1, total: 2 }]);
+  assert.deepEqual(done.tests, [{ day, correct: 1, total: 2, missedIds: ['one'] }]);
+});
+
+test('guided recall previews groups of five, retries only misses once, and preserves daily and batch state', () => {
+  const ids = Array.from({ length: 12 }, (_, n) => String(n));
+  const original = beginDaily(learning(), list, day);
+  let p: typeof original = { ...original, quiz: { ...quiz(), ids, kind: 'practice', guided: 'preview' } };
+  const preview = (offset: number) => {
+    assert.equal(p.quiz?.guided, 'preview');
+    assert.equal(p.quiz?.index, offset);
+    assert.deepEqual(p.quiz?.wrong, []);
+    assert.equal(applyGrade(p, 'skip', miss, day), p);
+    p = { ...p, quiz: { ...p.quiz!, guided: 'recall' } };
+  };
+  const answer = (id: string, correct: boolean) => {
+    const resumed = JSON.parse(JSON.stringify(p));
+    assert.equal(activeQuizIds(resumed.quiz)[resumed.quiz.index], id);
+    p = applyGrade(resumed, correct ? 'ok' : '', correct ? right : miss, day);
+  };
+  preview(0);
+  ids.slice(0, 5).forEach(id => answer(id, !['1', '3'].includes(id)));
+  assert.deepEqual(activeQuizIds(p.quiz!), ['1', '3']);
+  answer('1', true);
+  answer('3', false);
+  preview(5);
+  ids.slice(5, 10).forEach(id => answer(id, true));
+  preview(10);
+  answer('10', false);
+  answer('11', true);
+  answer('10', true);
+  assert.equal(p.quiz, null);
+  assert.deepEqual(p.tests, [{ day, correct: 9, total: 12, missedIds: ['3'], recovered: 2 }]);
+  assert.deepEqual({ ...p, tests: undefined }, { ...original, tests: undefined });
+});
+
+test('a full 50-word guided set has ten previews, at most 50 retries, and never loops on a miss', () => {
+  const ids = Array.from({ length: 50 }, (_, n) => String(n));
+  let p: ReturnType<typeof emptyProgress> = { ...emptyProgress(), quiz: { ...quiz(), ids, kind: 'practice', guided: 'preview' } };
+  let previews = 0;
+  for (let i = 0; i < 100; i++) {
+    if (p.quiz?.guided === 'preview') {
+      previews++;
+      p.quiz = { ...p.quiz, guided: 'recall' };
+    }
+    assert.ok(p.quiz);
+    p = applyGrade(p, '', miss, day);
+  }
+  assert.equal(previews, 10);
+  assert.equal(p.quiz, null);
+  assert.deepEqual(p.tests, [{ day, correct: 0, total: 50, missedIds: ids, recovered: 0 }]);
 });
