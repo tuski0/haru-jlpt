@@ -4,12 +4,13 @@ import { createClient, type Session, type SupabaseClient } from '@supabase/supab
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import data from '../jlpt-words.json';
 import { activeQuizIds, applyGrade, classifyWord, emptyProgress, type Grade } from '../lib/progress';
-import { isCorrectAnswer, questionHint, wordsForLevel, type Level, type Word } from '../lib/vocabulary';
+import { questionHint, wordsForLevel, type Level, type Word } from '../lib/vocabulary';
 
 import RailDaily from './rail-daily';
 import { RailBrand, RailIcon } from './rail-design';
 import { RailHistory, RailLibrary } from './rail-library';
 import type { DailyProgress } from '../lib/daily';
+import { gradeJapanese, type AnswerMode } from '../lib/japanese';
 import { readLocalProgress, writeLocalProgress } from '../lib/local-train';
 
 type Tab = 'daily' | 'library' | 'history' | 'batch';
@@ -287,12 +288,12 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch }: 
     }
   }
 
-  async function checkAnswer(word: Word, answer: string): Promise<Grade> {
-    if (!session) return { correct: isCorrectAnswer(answer, word), answer: word.w };
+  async function checkAnswer(word: Word, answer: string, mode: AnswerMode = 'spelling'): Promise<Grade> {
+    if (!session) return gradeJapanese(word, answer, mode);
     const response = await fetch('/api/grade', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ id: word.id, answer }),
+      body: JSON.stringify({ id: word.id, answer, mode }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || '채점에 실패했습니다.');

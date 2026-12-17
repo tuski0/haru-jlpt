@@ -1,3 +1,4 @@
+import type { AnswerMode } from './japanese.ts';
 import type { Grade, Progress } from './progress.ts';
 import { questionHint, type Word } from './vocabulary.ts';
 
@@ -5,7 +6,7 @@ export const DAILY_NEW_LIMIT = 10;
 export const DAILY_REVIEW_LIMIT = 10;
 export const MASTERY_STEP = 3;
 export type DailyCard = { step: number; due: string; marked: boolean };
-export type DailyAnswer = Grade & { id: string; input: string };
+export type DailyAnswer = Grade & { id: string; input: string; mode?: AnswerMode };
 export type DailySession = {
   day: string;
   newIds: string[];
@@ -109,7 +110,7 @@ export function advanceDailyNew(progress: DailyProgress, day: string, mark = fal
   }, day);
 }
 
-export function gradeDaily(progress: DailyProgress, input: string, grade: Grade, day: string): DailyProgress {
+export function gradeDaily(progress: DailyProgress, input: string, grade: Grade, day: string, mode?: AnswerMode): DailyProgress {
   const daily = progress.daily;
   const session = daily?.session;
   const id = session?.reviewIds[session.reviewIndex];
@@ -129,7 +130,7 @@ export function gradeDaily(progress: DailyProgress, input: string, grade: Grade,
       session: {
         ...session,
         reviewIndex: session.reviewIndex + 1,
-        answers: [...session.answers, { id, input, ...grade }],
+        answers: [...session.answers, { id, input, ...grade, ...(mode ? { mode } : {}) }],
       },
     },
   }, day);

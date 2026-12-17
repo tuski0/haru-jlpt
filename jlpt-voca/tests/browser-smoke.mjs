@@ -73,6 +73,16 @@ try {
     select.value = ${JSON.stringify(target)}; select.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
 
+  const typeText = (id, value) => evaluate(`(() => {
+    const input = document.getElementById(${JSON.stringify(id)});
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  const tapKana = glyph => until(`Missing app key: ${glyph}`, () => evaluate(`(() => {
+    const key = Array.from(document.querySelectorAll('[data-kana]')).find(button => button.dataset.kana === ${JSON.stringify(glyph)});
+    if (!key) return false; key.click(); return true;
+  })()`));
+
   await call('Page.enable');
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await call('Page.navigate', { url });
@@ -102,6 +112,24 @@ try {
   })()`);
   await body('검색 결과');
   assert.equal(await evaluate("document.querySelector('.shelf-row [lang=ja]')?.innerText"), '青');
+  await level('N3');
+  await body('N3 · 단어 칸');
+  await typeText('rail-word-search', '重視');
+  await body('重視');
+  assert.equal(await evaluate(`performance.getEntriesByType('resource').some(entry => entry.name.endsWith('/jlpt-kanji-strokes.json'))`), false);
+  await click('한자 상세 보기');
+  await body('음독');
+  await until('視 did not show its stroke order sourced from KanjiVG', () => evaluate(`(() => {
+    const svg = Array.from(document.querySelectorAll('.kanji-strokes-svg')).find(node => node.getAttribute('aria-label') === '視 획순 전체');
+    return svg?.querySelectorAll('.kanji-stroke').length === 11 && svg.querySelectorAll('text').length === 11 && svg.parentElement.parentElement.innerText.includes('み.る');
+  })()`));
+  await evaluate(`(() => {
+    const svg = Array.from(document.querySelectorAll('.kanji-strokes-svg')).find(node => node.getAttribute('aria-label') === '視 획순 전체');
+    Array.from(svg.parentElement.querySelectorAll('button')).find(node => node.innerText === '획순 재생')?.click();
+  })()`);
+  await until('Stroke animation did not start', () => evaluate("document.querySelector('.kanji-stroke.drawing') !== null"));
+  await level('N5');
+  await body('N5 · 단어 칸');
   await click('기록');
   await body('아직 마친 학습이 없어요');
   await click('학습');
@@ -120,7 +148,13 @@ try {
   await click('이어서 학습');
   await lessonCount('2 / 10');
   for (let i = 1; i < 10; i++) {
+    if (i === 1) assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
     await click('읽기·뜻 보기');
+    if (i === 1) {
+      await click('한자 상세 보기');
+      await until('Revealed kanji did not display', () => evaluate("document.querySelector('.kanji-detail-glyph')?.innerText === '会'"));
+      await click('한자 상세 접기');
+    }
     await click(i === 9 ? '학습 마치기' : '다음 단어');
   }
   await body('한 역 더 도착!');
@@ -166,14 +200,49 @@ try {
   await body('일본어 답안');
   await verifyResponsiveAction('.lesson-answer .app-primary');
   assert.equal(await evaluate('document.querySelector("button[form=rail-quiz-form]").disabled'), true);
+  // CDP cannot open a real phone keyboard; simulate its focused visual viewport only.
   await evaluate(`(() => {
-    const input = document.getElementById('rail-answer');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'ああ');
-    input.dispatchEvent(new Event('input',{bubbles:true}));
+    const field = document.querySelector('#rail-answer');
+    field.blur();
+    field.focus();
   })()`);
+  await until('Japanese field did not acquire focus', () => evaluate("document.activeElement?.id === 'rail-answer'"));
+  await evaluate(`(() => {
+    const fake = Object.assign(new EventTarget(), { height: 500, offsetTop: 12, scale: 1 });
+    Object.defineProperty(window, 'visualViewport', { value: fake, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    fake.dispatchEvent(new Event('resize'));
+  })()`);
+  await until('The simulated keyboard obscured native input or confirm', () => evaluate(`(() => {
+    const field = document.querySelector('#rail-answer').getBoundingClientRect();
+    const action = document.querySelector('button[form=rail-quiz-form]').getBoundingClientRect();
+    return !!document.querySelector('.has-os-keyboard') && field.bottom < 512 && action.bottom <= 512;
+  })()`));
+  assert.equal(await evaluate(`(() => {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true });
+    document.getElementById('rail-answer').dispatchEvent(event); return event.defaultPrevented;
+  })()`), true);
+  await evaluate(`document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'));`);
+  await until('Focus layout did not reset after blur', () => evaluate("document.querySelector('.has-os-keyboard') === null"));
+  await typeText('rail-answer', 'ああ');
   await click('정답 확인');
   await body('정답이에요!');
   await body('3일 뒤 복습');
+  await click('다음 문제');
+  await body('만나다');
+  assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
+  await click('읽기 · 앱 키보드');
+  await body('히라가나');
+  assert.equal(await evaluate("document.querySelector('#rail-answer').inputMode"), 'none');
+  await click('가타카나');
+  await tapKana('ア');
+  await until('App kana did not insert ア', () => evaluate("document.querySelector('#rail-answer').value === 'ア'"));
+  await tapKana('ウ');
+  await until('App kana did not insert ウ', () => evaluate("document.querySelector('#rail-answer').value === 'アウ'"));
+  await click('정답 확인');
+  await body('정답이에요!');
+  await click('한자 상세 보기');
+  await until('After grading should display kanji', () => evaluate("document.querySelector('.kanji-detail-glyph')?.innerText === '会'"));
   await click('다음 문제');
   await click('모르겠어요');
   await body('다음 복습 때 다시 볼게요.');
@@ -187,10 +256,13 @@ try {
     };
   })()`);
   assert.equal(recorded.session.answers[0].correct, true);
-  assert.equal(recorded.session.answers[1].correct, false);
+  assert.equal(recorded.session.answers[0].mode, 'spelling');
+  assert.equal(recorded.session.answers[1].correct, true);
+  assert.equal(recorded.session.answers[1].mode, 'reading');
+  assert.equal(recorded.session.answers[2].correct, false);
   assert.equal(recorded.mastered, 0);
   assert.equal(recorded.legacy, 'legacy-test-record');
-  console.log('Chromium production smoke passed: 320/390/430/1280/1440 layouts; search and real records; full focus mode; reload/resume; completion; next-day feedback and skip; legacy and 30-card flows.');
+  console.log('Chromium production smoke passed: 320/390/430/1280/1440 layouts; search and real records; full focus mode; reload/resume; completion; next-day strict spelling and app-only reading; simulated native viewport; numbered/animated kanji; legacy and 30-card flows.');
 } finally {
   ws?.close();
   browser.kill();

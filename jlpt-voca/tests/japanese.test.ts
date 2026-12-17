@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { editKana, gradeJapanese, isAnswerMode, toHiragana, toKatakana } from '../lib/japanese.ts';
+import type { Word } from '../lib/vocabulary.ts';
+
+const { words } = JSON.parse(readFileSync(new URL('../jlpt-words.json', import.meta.url), 'utf8')) as { words: Word[] };
+
+test('written spelling and reading are independent, including real alternate readings', () => {
+  const word = words.find(item => item.id === 'fedc0efe30dc1912')!;
+  assert.equal(gradeJapanese(word, '紅葉').correct, true);
+  assert.equal(gradeJapanese(word, 'もみじ').correct, false);
+  assert.equal(gradeJapanese(word, '紅葉', 'reading').correct, false);
+  assert.equal(gradeJapanese(word, 'もみじ', 'reading').correct, true);
+  assert.equal(gradeJapanese(word, 'コウヨウ', 'reading').correct, true);
+  assert.equal(gradeJapanese(word, 'コウヨー', 'reading').correct, false);
+  assert.deepEqual(gradeJapanese(word, 'ﾓﾐｼﾞ', 'reading'), { correct: true, answer: 'こうよう · もみじ' });
+  assert.equal(gradeJapanese(word, '', 'reading').correct, false);
+  assert.equal(gradeJapanese({ ...word, readings: undefined }, 'もみじ', 'reading').correct, false);
+  assert.equal(isAnswerMode(null), false);
+});
+
+test('kana keys retain kana script when applying voice, semi-voice, and small forms', () => {
+  assert.equal(toHiragana('カタカナ'), 'かたかな');
+  assert.equal(toKatakana('ひらがな'), 'ヒラガナ');
+  assert.deepEqual(editKana('は', 1, 1, { type: 'voice' }), { text: 'ば', caret: 1 });
+  assert.deepEqual(editKana('パ', 1, 1, { type: 'voice' }), { text: 'バ', caret: 1 });
+  assert.deepEqual(editKana('バ', 1, 1, { type: 'semiVoice' }), { text: 'パ', caret: 1 });
+  assert.deepEqual(editKana('キヤ', 2, 2, { type: 'small' }), { text: 'キャ', caret: 2 });
+  assert.deepEqual(editKana('きゃ', 2, 2, { type: 'small' }), { text: 'きや', caret: 2 });
+});
+
+test('kana input handles cursor insertion, selection replacement, and backspace', () => {
+  assert.deepEqual(editKana('あお', 1, 1, { type: 'insert', text: 'い' }), { text: 'あいお', caret: 2 });
+  assert.deepEqual(editKana('あいお', 1, 3, { type: 'insert', text: 'ぢ' }), { text: 'あぢ', caret: 2 });
+  assert.deepEqual(editKana('あお', 2, 2, { type: 'backspace' }), { text: 'あ', caret: 1 });
+  assert.deepEqual(editKana('あお', 0, 0, { type: 'backspace' }), { text: 'あお', caret: 0 });
+});

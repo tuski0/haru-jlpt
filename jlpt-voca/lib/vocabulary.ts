@@ -1,5 +1,5 @@
 export type Level = 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
-export type Word = { id: string; w: string; r: string; ko: string; levels: string[]; order: Record<string, number>; note?: string };
+export type Word = { id: string; w: string; r: string; readings?: string[]; ko: string; levels: string[]; order: Record<string, number>; note?: string };
 export function wordsForLevel(words: Word[], level: Level): Word[] {
   return words.filter(word => word.levels.includes(level)).sort((a, b) => a.order[level] - b.order[level]);
 }

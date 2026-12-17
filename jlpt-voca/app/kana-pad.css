@@ -1,0 +1,55 @@
+.quiz-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: start; justify-content: space-between; }
+.quiz-modes, .kana-segment {
+  display: flex; gap: 3px; padding: 3px; background: #f0edf6; border-radius: 10px; align-items: stretch;
+}
+.quiz-modes button, .kana-segment button {
+  min-height: 40px; display: flex; align-items: center; justify-content: center; padding: 4px 8px; border-radius: 7px;
+  background: transparent; color: #52516b; font-size: 14px; font-weight: 750; white-space: nowrap;
+}
+.quiz-modes button:hover, .kana-segment button:hover { color: #3c2e83; background: #e8e0f8; }
+.quiz-modes button[aria-pressed="true"], .kana-segment button[aria-pressed="true"] {
+  background: white; box-shadow: 0 1px 2px #4736752c; color: #3c2e83;
+}
+.lesson-answer .answer-input-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.answer-input-head button {
+  min-height: 42px; padding: 4px 9px; background: #eee8fc; border-radius: 8px; color: #493788; font-size: 14px; font-weight: 760;
+}
+.answer-input-head button:hover { background: #e6defb; }
+.answer-input-head button[aria-expanded="true"] { background: #e6defb; }
+.lesson-answer .native-key-hint { margin: 0; color: #535870; font-size: 13px; }
+.kana-pad { min-width: 0; background: #f2eef9; border: 1px solid #e5ddf1; padding: 7px; border-radius: 13px; }
+.kana-pad-settings { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; margin-bottom: 5px; }
+.kana-pad .kana-segment { padding: 0; gap: 2px; background: transparent; }
+.kana-pad .kana-segment button { min-height: 39px; font-size: 13px; }
+.kana-keys, .kana-edit-tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.kana-keys > button, .kana-edit-tools > button {
+  padding: 0; min-width: 0; min-height: 44px; background: #fff; color: #2d254a; border: 1px solid #e1d8ef;
+  border-radius: 8px; font-size: 22px; font-weight: 720; box-shadow: 0 2px 0 #ded5ee; touch-action: manipulation;
+}
+.kana-keys > button:hover, .kana-edit-tools > button:hover { background: #e8def9; }
+.kana-keys > button:active, .kana-edit-tools > button:active { transform: translateY(1px); box-shadow: none; }
+.kana-edit-tools { margin-top: 6px; }
+.kana-edit-tools > button { color: #483783; background: #eee7fa; font-size: 18px; }
+.lesson-screen.use-kana-pad .lesson-content { min-height: 175px; flex-basis: 175px; }
+.lesson-screen.use-kana-pad .lesson-prompt { padding-block: 9px; }
+@media (max-width: 680px) {
+  .lesson-screen.has-os-keyboard { min-height: var(--rail-visible-height); padding-bottom: 169px; }
+  .lesson-screen.has-os-keyboard .lesson-content {
+    flex-basis: 120px; min-height: 110px; max-height: clamp(110px, calc(var(--rail-visible-height) - 228px), 320px);
+    padding-block: 9px;
+  }
+  .lesson-screen.has-os-keyboard .lesson-content .quiz-modes { display: none; }
+  .lesson-screen.has-os-keyboard .lesson-prompt { padding-block: 5px; }
+  .lesson-screen.has-os-keyboard .app-kr-word { font-size: clamp(21px, 6.7vw, 36px); }
+  .lesson-screen.has-os-keyboard .lesson-instruction { margin-bottom: 3px; font-size: 13px; }
+  .lesson-screen.has-os-keyboard .lesson-clue { margin-block: 3px 0; padding-block: 2px; }
+  .lesson-screen.has-os-keyboard .lesson-dock {
+    position: fixed; z-index: 6; bottom: var(--rail-visual-gap); inset-inline: 12px;
+    padding: 6px 0 8px; margin: 0;
+  }
+  .lesson-screen.has-os-keyboard .lesson-answer { gap: 5px; }
+  .lesson-screen.has-os-keyboard .lesson-answer input { min-height: 44px; padding-block: 5px; margin: 0; }
+  .lesson-screen.has-os-keyboard .answer-input-head button { min-height: 36px; }
+  .lesson-screen.has-os-keyboard .lesson-actions > button { min-height: 44px; padding-block: 4px; }
+  .lesson-screen.has-os-keyboard .native-key-hint { display: none; }
+}

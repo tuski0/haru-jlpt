@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { dailyStreak, localDay, MASTERY_STEP, type DailyProgress } from '../lib/daily';
 import type { Level, Word } from '../lib/vocabulary';
 import { legacyUrl, RailIcon } from './rail-design';
+import KanjiDetails from './kanji-details';
 
 const PAGE_SIZE = 30;
 const normalizeSearch = (value: string) => value
@@ -40,9 +41,12 @@ export function RailLibrary({ level, words, onBatch }: { level: Level; words: Wo
     </section>}
     <section className="app-sheet word-list" aria-label="단어 목록">
       {results.length ? <ul>
-        {results.slice(0, visible).map(word => <li className="shelf-row" key={word.id}>
-          <div><strong lang="ja">{word.w}</strong><small lang="ja">{word.r}</small></div>
-          <span>{word.ko}</span>
+        {results.slice(0, visible).map(word => <li className="shelf-entry" key={word.id}>
+          <div className="shelf-row">
+            <div><strong lang="ja">{word.w}</strong><small lang="ja">{word.r}</small></div>
+            <span>{word.ko}</span>
+          </div>
+          <KanjiDetails text={word.w} />
         </li>)}
       </ul> : <p>검색 결과가 없어요. 다른 단어나 읽기로 찾아보세요.</p>}
       {visible < results.length && <button type="button" className="rail-secondary" onClick={() => setVisible(n => n + PAGE_SIZE)}>단어 더 보기</button>}

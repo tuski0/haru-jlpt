@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import data from '../../../jlpt-words.json';
-import { isCorrectAnswer } from '../../../lib/vocabulary';
+import { gradeJapanese, isAnswerMode } from '../../../lib/japanese';
 
 export async function POST(request: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -12,7 +12,9 @@ export async function POST(request: Request) {
   if (!auth.user) return Response.json({ error: '로그인이 필요합니다.' }, { status: 401 });
   const body = await request.json().catch(() => null);
   if (!body || typeof body.id !== 'string' || typeof body.answer !== 'string') return Response.json({ error: '잘못된 요청입니다.' }, { status: 400 });
+  const mode = body.mode === undefined ? 'spelling' : body.mode;
+  if (!isAnswerMode(mode)) return Response.json({ error: '지원하지 않는 채점 방식입니다.' }, { status: 400 });
   const word = data.words.find(item => item.id === body.id);
   if (!word) return Response.json({ error: '단어를 찾을 수 없습니다.' }, { status: 404 });
-  return Response.json({ correct: isCorrectAnswer(body.answer, word), answer: word.w });
+  return Response.json(gradeJapanese(word, body.answer, mode));
 }

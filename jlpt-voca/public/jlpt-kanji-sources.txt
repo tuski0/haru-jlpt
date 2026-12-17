@@ -1,0 +1,14 @@
+JLPT kanji data and stroke diagrams use two separate data licenses.
+
+KANJIDIC2, © James William Breen and the Electronic Dictionary Research and Development Group.
+https://www.edrdg.org/wiki/index.php/KANJIDIC_Project
+EDRDG licence and documentation: https://www.edrdg.org/edrdg/licence.html
+CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+jlpt-kanji.json is an extract of the bundled Haru JLPT snapshot (KANJIDIC2 2026-10-05, with Korean meanings previously added).
+The extract keeps only characters present in the vocabulary. Regenerate with node scripts/export-kanji.mjs.
+
+KanjiVG, © Ulrich Apel and contributors.
+https://github.com/KanjiVG/kanjivg/tree/d95a97627fd9fe5b2c8d06ca81e38149609c0c1e
+CC BY-SA 3.0: https://creativecommons.org/licenses/by-sa/3.0/
+jlpt-kanji-strokes.json is a selection of KanjiVG paths and label positions converted from SVG to JSON.
+Regenerate with python3 scripts/export-strokes.py /path/to/kanjivg/kanji.
