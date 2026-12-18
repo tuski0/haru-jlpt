@@ -37,32 +37,37 @@ export function useQuizKeyboard(enabled: boolean, field: RefObject<HTMLInputElem
       const next = { height: Math.round(visual.height), gap: Math.max(0, Math.round(window.innerHeight - visual.height - visual.offsetTop)) };
       setViewport(previous => previous?.height === next.height && previous.gap === next.gap ? previous : next);
     }
+    function scheduleUpdate() {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => { frame = 0; update(); });
+    }
     function watchVisual(next?: VisualViewport | null) {
-      listeningTo?.removeEventListener('resize', update);
-      listeningTo?.removeEventListener('scroll', update);
+      listeningTo?.removeEventListener('resize', scheduleUpdate);
+      listeningTo?.removeEventListener('scroll', scheduleUpdate);
       listeningTo = next;
-      next?.addEventListener('resize', update);
-      next?.addEventListener('scroll', update);
+      next?.addEventListener('resize', scheduleUpdate, { passive: true });
+      next?.addEventListener('scroll', scheduleUpdate, { passive: true });
     }
     function focus() {
       fullHeight = Math.max(fullHeight, window.innerHeight);
       update();
-      frame = window.requestAnimationFrame(update);
+      scheduleUpdate();
     }
     function blur() {
       if (frame) window.cancelAnimationFrame(frame);
+      frame = 0;
       setViewport(undefined);
     }
 
     input.addEventListener('focus', focus);
     input.addEventListener('blur', blur);
-    window.addEventListener('resize', update);
+    window.addEventListener('resize', scheduleUpdate, { passive: true });
     watchVisual(window.visualViewport);
     if (document.activeElement === input) focus();
     return () => {
       input.removeEventListener('focus', focus);
       input.removeEventListener('blur', blur);
-      window.removeEventListener('resize', update);
+      window.removeEventListener('resize', scheduleUpdate);
       if (frame) window.cancelAnimationFrame(frame);
       watchVisual();
     };

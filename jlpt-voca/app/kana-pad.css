@@ -106,3 +106,27 @@
 .flick-directions span[data-chosen=true]:not(:empty) { color: #fff; background: #5140a7; }
 .flick-up { grid-area: up; } .flick-down { grid-area: down; }
 .flick-left { grid-area: left; } .flick-right { grid-area: right; } .flick-tap { grid-area: tap; }
+
+/* Input feedback lives above the app keyboard; changing candidates never moves a key. */
+.answer-conversion, .answer-preview-slot, .answer-candidate-slot { display: contents; }
+.fixed-conversion { display: grid; grid-template-rows: 29px 47px; min-width: 0; }
+.fixed-conversion .answer-preview-slot, .fixed-conversion .answer-candidate-slot { display: block; min-width: 0; }
+.fixed-conversion .kana-preview { flex-wrap: nowrap; align-items: center; min-height: 26px; padding-block: 1px; }
+.fixed-conversion .kana-preview output { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fixed-conversion .kana-preview small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fixed-conversion .spelling-choices { padding-block: 1px 2px; scrollbar-width: none; }
+.lesson-screen.use-kana-pad {
+  height: max(540px, 100dvh); min-height: 0;
+}
+.lesson-screen.use-kana-pad .lesson-content {
+  flex: 1 1 0; min-height: 0; max-height: none; overflow: auto;
+}
+.lesson-screen.use-kana-pad .lesson-dock { flex: none; position: static; }
+@media (max-height: 690px) and (max-width: 680px) {
+  .lesson-screen.use-kana-pad { gap: 5px; }
+  .lesson-screen.use-kana-pad .lesson-content { padding: 9px; }
+  .lesson-screen.use-kana-pad .lesson-instruction { margin-bottom: 4px; font-size: 13px; }
+  .lesson-screen.use-kana-pad .app-kr-word { font-size: clamp(23px, 7vw, 34px); }
+  .lesson-screen.use-kana-pad .lesson-dock { padding-top: 7px; }
+  .lesson-screen.use-kana-pad .lesson-answer { gap: 4px; }
+}

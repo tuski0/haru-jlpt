@@ -175,11 +175,22 @@ try {
   await lessonCount('1 / 50');
   assert.equal(await evaluate("document.querySelector('dialog[open], .answer-input-head button')"), null);
   assert.equal(await evaluate("document.querySelector('#rail-answer').inputMode"), 'none');
+  const keyBounds = () => evaluate(`(() => {
+    const r = document.querySelector('.flick-keys').getBoundingClientRect();
+    return [r.top, r.bottom, ...[...document.querySelectorAll('.flick-keys button')].map(key => key.getBoundingClientRect().top)];
+  })()`);
+  const fixedKeys = await keyBounds();
+  await typeText('rail-answer', 'あおい');
+  await body('青い');
+  assert.deepEqual(await keyBounds(), fixedKeys);
+  assert.equal(await evaluate(`document.querySelector('.spelling-choices').getBoundingClientRect().bottom < document.querySelector('.flick-pad').getBoundingClientRect().top`), true);
   await typeText('rail-answer', 'au');
   await body('자동 변환이 꺼져 있어요.');
+  assert.deepEqual(await keyBounds(), fixedKeys);
   assert.equal(await evaluate("document.querySelector('.kana-preview')"), null);
   assert.equal(await evaluate("document.querySelector('button[form=rail-quiz-form]').disabled"), true);
   await typeText('rail-answer', '');
+  assert.deepEqual(await keyBounds(), fixedKeys);
   await click('가타카나');
   assert.equal(await evaluate("document.querySelectorAll('.flick-keys > button').length"), 12);
   await tapKana('ア');
@@ -340,7 +351,7 @@ try {
     });
   }
   assert.deepEqual((await readSaved()).daily.cards, {});
-  await body('일본어 읽기 답안');
+  await until('Japanese answer is missing', () => evaluate("!!document.querySelector('#rail-answer')"));
   await lessonCount('1 / 3');
   assert.deepEqual((await readSaved()).daily.session.reviewIds.map(id => byId.get(id).w), dueWords);
   await verifyResponsiveAction('.lesson-answer .app-primary');
@@ -404,6 +415,8 @@ try {
   assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
   assert.equal(await evaluate("document.querySelector('.answer-input-head button')"), null);
   await typeText('rail-answer', 'アオ');
+  await click('青');
+  await readValue('青');
   await click('정답 확인');
   await body('정답이에요!');
   await click('한자 상세 보기');
@@ -415,11 +428,10 @@ try {
   await click('획순 재생');
   await until('Stroke animation did not start', () => evaluate("document.querySelector('.kanji-stroke.drawing') !== null"));
   await nextAnswer();
-  await click('표기');
   await body('일본어 답안');
   assert.equal(await evaluate("document.querySelector('.kana-pad')"), null);
-  await typeText('rail-answer', 'あお');
-  assert.equal(await evaluate("document.querySelector('.kana-preview')"), null);
+  await typeText('rail-answer', 'あおい');
+  await seesKana('あおい');
   await click('정답 확인');
   await body('정답을 확인해 보세요.');
   await noSchedule();
@@ -442,11 +454,11 @@ try {
   })()`);
   assert.equal(recorded.session.answers[0].correct, true);
   assert.equal(recorded.session.answers[0].mode, 'reading');
-  assert.equal(recorded.session.answers[0].input, 'au');
+  assert.equal(recorded.session.answers[0].input, '会う');
   assert.equal(recorded.session.answers[1].correct, true);
   assert.equal(recorded.session.answers[1].mode, 'reading');
   assert.equal(recorded.session.answers[2].correct, false);
-  assert.equal(recorded.session.answers[2].mode, 'spelling');
+  assert.equal(recorded.session.answers[2].mode, 'reading');
   assert.equal(recorded.mastered, 0);
   assert.equal(recorded.legacy, 'legacy-test-record');
   // Emulate a saved 30-card quiz authored by the old strict-spelling app.
@@ -486,12 +498,13 @@ try {
   ));
   await evaluate(`document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'));`);
   await until('30-card focus layout did not reset after blur', () => evaluate("document.querySelector('.batch-quiz.has-os-keyboard') === null"));
+  await click('会う');
   await click('정답 확인');
   await body('정답이에요!');
   const resumedBatch = (await readSaved()).quiz;
   assert.equal(resumedBatch.index, 2);
   assert.deepEqual(resumedBatch.attempts[0], oldAttempt);
-  assert.deepEqual(resumedBatch.attempts[1], { id: oldIds[1], input: 'au', round: 0, correct: true, answer: 'あう' });
+  assert.deepEqual(resumedBatch.attempts[1], { id: oldIds[1], input: '会う', round: 0, correct: true, answer: '会う' });
 
   await call('Page.reload');
   await body('오늘의 학습'); await enterTest();
@@ -545,10 +558,10 @@ try {
   // One miss in a manual practice, with no immediate retry round.
   for (let i = 0; i < firstQuiz.ids.length; i++) {
     const id = firstQuiz.ids[i];
-    await body('일본어 읽기 답안');
+    await until('Japanese answer is missing', () => evaluate("!!document.querySelector('#rail-answer')"));
     if (i === 0) await click('모르겠어요');
     else {
-      await typeText('rail-answer', byId.get(id).r);
+      await typeText('rail-answer', (/\p{Script=Han}/u.test(byId.get(id).w) && !byId.get(id).readingOnly ? byId.get(id).w : byId.get(id).r));
       await click('정답 확인');
     }
     await body(i === 0 ? '정답을 확인해 보세요.' : '정답이에요!');
@@ -591,13 +604,13 @@ try {
   const initial = (await readSaved()).quiz;
   assert.deepEqual(initial.ids.slice(0, 5).sort(), firstPreview.ids.slice(0, 5).sort());
   const answerPractice = async (id, skip, retry = false) => {
-    await body('일본어 읽기 답안');
+    await until('Japanese answer is missing', () => evaluate("!!document.querySelector('#rail-answer')"));
     const current = (await readSaved()).quiz;
     assert.equal((retry ? current.wrong : current.ids)[current.index], id);
     assert.equal(await evaluate("document.querySelector('.preview-content')"), null);
     if (skip) await click('모르겠어요');
     else {
-      await typeText('rail-answer', byId.get(id).readings[0]);
+      await typeText('rail-answer', (/\p{Script=Han}/u.test(byId.get(id).w) && !byId.get(id).readingOnly ? byId.get(id).w : byId.get(id).readings[0]));
       await click('정답 확인');
     }
     await body(skip ? retry ? '정답을 확인해 보세요.' : '이 단어는 한 번 더 써 봐요.' : '정답이에요!');

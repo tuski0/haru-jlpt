@@ -37,11 +37,20 @@ export function previewReading(raw: string): { kana: string; complete: boolean }
   return { kana, complete: isKanaReading(kana) };
 }
 export const readingOptions = (word: Word) => (word.readings ?? []).filter(value => typeof value === 'string' && value.trim().length > 0);
+export const requiresKanjiSpelling = (word: Word) => !word.readingOnly && /\p{Script=Han}/u.test(word.w);
+const answerSpellings = (word: Word) => {
+  const forms = word.spellings?.length ? word.spellings : [word.w];
+  return requiresKanjiSpelling(word) ? [...new Set([word.w, ...forms])].filter(form => /\p{Script=Han}/u.test(form)) : forms;
+};
 export const expectedAnswer = (word: Word, mode: AnswerMode): string =>
-  mode === 'reading' ? readingOptions(word).join(' · ') : word.w;
+  mode === 'reading' && !requiresKanjiSpelling(word) ? readingOptions(word).join(' · ') : answerSpellings(word).join(' · ');
 
 export function gradeJapanese(word: Word, input: string, mode: AnswerMode = 'spelling', romaji = true): Grade {
-  if (mode === 'spelling') return { correct: isCorrectAnswer(input, word), answer: word.spellings?.length ? word.spellings.join(' · ') : word.w };
+  const strict = requiresKanjiSpelling(word);
+  if (mode === 'spelling' || strict) return {
+    correct: strict ? answerSpellings(word).some(form => form.trim().normalize('NFC') === input.trim().normalize('NFC')) : isCorrectAnswer(input, word),
+    answer: answerSpellings(word).join(' · '),
+  };
   const draft = romaji ? previewReading(input) : { kana: input, complete: isKanaReading(input) };
   const reading = normalizedReading(draft.kana);
   const correct = draft.complete && readingOptions(word).some(stored => normalizedReading(stored) === reading);

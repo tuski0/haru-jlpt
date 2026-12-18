@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import type { AnswerMode } from '../lib/japanese';
+import { requiresKanjiSpelling, type AnswerMode } from '../lib/japanese';
 import type { Grade } from '../lib/progress';
 import type { Word } from '../lib/vocabulary';
 import { QuizAnswerForm, QuizModePicker, useJapaneseQuizInput } from './japanese-quiz-input';
@@ -59,6 +59,7 @@ export default function RailBatchQuiz({ guided, title, word, feedback, index, co
   }, [answer.composing, busy, onPause]);
 
   if (!prompt) return null;
+  const feedbackAlt = requiresKanjiSpelling(prompt) || feedback?.mode !== 'reading' ? prompt.r : prompt.w;
 
   return <section className={['lesson-screen quiz-screen batch-quiz', answer.classNames].filter(Boolean).join(' ')} style={answer.style} aria-label={title}>
     <div className="lesson-top">
@@ -72,7 +73,7 @@ export default function RailBatchQuiz({ guided, title, word, feedback, index, co
         {!feedback && <QuizModePicker answer={answer} />}
       </div>
       <div className="lesson-prompt">
-        {!feedback && <p className="lesson-instruction">{answer.mode === 'reading' ? (answer.romaji ? '영문으로 읽기를 입력하면 가나로 바뀌어요.' : '히라가나나 가타카나로 읽기를 입력하세요.') : (answer.romaji ? '발음을 입력하고 뜻에 맞는 표기를 고르세요.' : '뜻에 맞는 일본어 표기를 써 보세요.')}</p>}
+        {!feedback && <p className="lesson-instruction">{answer.strict ? '한자가 들어가는 단어는 한자 표기로 답하세요.' : answer.mode === 'reading' ? (answer.romaji ? '영문으로 읽기를 입력하면 가나로 바뀌어요.' : '히라가나나 가타카나로 읽기를 입력하세요.') : (answer.romaji ? '발음을 입력하고 뜻에 맞는 표기를 고르세요.' : '뜻에 맞는 일본어 표기를 써 보세요.')}</p>}
         <h1 className="app-kr-word">{prompt.ko}</h1>
         {!feedback && hint && <p className="lesson-hint lesson-clue">힌트 · <strong>{hint}</strong></p>}
         {feedback && (!guided || !!activeRound) && <KanjiDetails key={prompt.id} text={prompt.w} />}
@@ -83,7 +84,7 @@ export default function RailBatchQuiz({ guided, title, word, feedback, index, co
         <div className="answer-note" role="status">
           <span className="answer-symbol"><RailIcon name={feedback.grade.correct ? 'check' : 'repeat'} /></span>
           <div><b>{feedback.grade.correct ? '정답이에요!' : guided && !activeRound ? '이 단어는 한 번 더 써 봐요.' : '정답을 확인해 보세요.'}</b><p><strong lang="ja">{feedback.grade.answer}</strong>
-            {feedback.mode === 'reading' && feedback.grade.answer !== prompt.w && <span lang="ja">{prompt.w}</span>}
+            {feedback.grade.answer !== feedbackAlt && <span lang="ja">{feedbackAlt}</span>}
             {feedback.mode === 'spelling' && feedback.grade.answer !== prompt.r && <span lang="ja">{prompt.r}</span>}
           </p></div>
         </div>

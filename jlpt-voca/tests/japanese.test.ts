@@ -8,21 +8,17 @@ import type { Word } from '../lib/vocabulary.ts';
 
 const { words } = JSON.parse(readFileSync(new URL('../jlpt-words.json', import.meta.url), 'utf8')) as { words: Word[] };
 
-test('written spelling and reading are independent, including real alternate readings', () => {
+test('words containing kanji require an accepted written form in both modes', () => {
   const { words: archived } = JSON.parse(readFileSync(new URL('../archived-words.json', import.meta.url), 'utf8')) as { words: Word[] };
   const word = archived.find(item => item.id === 'fedc0efe30dc1912')!;
   const sameSurface = words.filter(item => item.w === '紅葉');
   assert.equal(sameSurface.length, 2);
-  assert.ok(sameSurface.some(item => gradeJapanese(item, 'もみじ', 'reading').correct && !gradeJapanese(item, 'こうよう', 'reading').correct));
-  assert.equal(gradeJapanese(word, '紅葉').correct, true);
-  assert.equal(gradeJapanese(word, 'もみじ').correct, false);
-  assert.equal(gradeJapanese(word, '紅葉', 'reading').correct, false);
-  assert.equal(gradeJapanese(word, 'もみじ', 'reading').correct, true);
-  assert.equal(gradeJapanese(word, 'コウヨウ', 'reading').correct, true);
-  assert.equal(gradeJapanese(word, 'コウヨー', 'reading').correct, false);
-  assert.deepEqual(gradeJapanese(word, 'ﾓﾐｼﾞ', 'reading'), { correct: true, answer: 'こうよう · もみじ' });
-  assert.equal(gradeJapanese(word, '', 'reading').correct, false);
-  assert.equal(gradeJapanese({ ...word, readings: undefined }, 'もみじ', 'reading').correct, false);
+  for (const mode of ['reading', 'spelling'] as const) {
+    assert.deepEqual(gradeJapanese(word, '紅葉', mode), { correct: true, answer: '紅葉' });
+    for (const input of ['もみじ', 'コウヨウ', 'ﾓﾐｼﾞ', 'momiji', '']) {
+      assert.deepEqual(gradeJapanese(word, input, mode), { correct: false, answer: '紅葉' });
+    }
+  }
   assert.equal(isAnswerMode(null), false);
 });
 
@@ -58,17 +54,17 @@ test('romaji preview handles doubled consonants, digraphs, terminal n, and nativ
 });
 
 test('reading grade accepts romaji only when the generated reading matches the stored list', () => {
-  const word = words.find(item => item.w === '開ける')!;
+  const word: Word = { id: 'akeru', w: 'あける', r: 'あける', readings: ['あける'], ko: '열다', levels: ['N5'], order: { N5: 1 } };
   assert.equal(gradeJapanese(word, 'akeru', 'reading').correct, true);
   assert.equal(gradeJapanese(word, 'akerus', 'reading').correct, false);
   assert.equal(gradeJapanese(word, 'akeru', 'spelling').correct, false);
   assert.equal(gradeJapanese(word, '開ける', 'reading').correct, false);
-  assert.equal(gradeJapanese(word, '開ける', 'spelling').correct, true);
+  assert.equal(gradeJapanese(word, 'あける', 'spelling').correct, true);
 });
 
 
 test('turning off automatic conversion accepts kana but not romanized input', () => {
-  const target: Word = { id: 'au', w: '会う', r: 'あう', readings: ['あう'], ko: '만나다', levels: ['N5'], order: { N5: 1 } };
+  const target: Word = { id: 'au', w: 'あう', r: 'あう', readings: ['あう'], ko: '만나다', levels: ['N5'], order: { N5: 1 } };
   assert.equal(gradeJapanese(target, 'au', 'reading', false).correct, false);
   assert.equal(gradeJapanese(target, 'あう', 'reading', false).correct, true);
   assert.equal(gradeJapanese(target, 'アウ', 'reading', false).correct, true);
