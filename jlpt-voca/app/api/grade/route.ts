@@ -6,7 +6,7 @@ import { gradeJapanese, isAnswerMode } from '../../../lib/japanese';
 
 export async function POST(request: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const token = request.headers.get('authorization')?.replace(/^Bearer /, '');
   if (!url || !key || !token) return Response.json({ error: '로그인이 필요합니다.' }, { status: 401 });
   const supabase = createClient(url, key);

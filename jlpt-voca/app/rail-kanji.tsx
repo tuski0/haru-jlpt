@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { enqueueKanji, flushKanji, pendingKanji, pendingPrefix, readCloudKanji, saveCloudChange, type KanjiChange } from '../lib/joyo-cloud';
 import catalog from '../jlpt-words.json';
 import { KanjiRecall } from './kanji-recall';
 import { buildReadingExamples, reviewReadingPlan, type RecallItem } from '../lib/joyo-recall';
@@ -74,12 +76,14 @@ type DetailProps = {
   step?: { number: number; total: number; previous?: () => void; next?: () => void; finish: () => void };
 };
 
-export default function RailKanji({ account }: { account?: string }) {
+export default function RailKanji({ account, cloud }: { account?: string; cloud?: SupabaseClient }) {
   const { prefs: { kanjiSize } } = useStudySettings();
   const keys = useMemo(() => kanjiKeys(account), [account]);
   const [marks, setMarks] = useState<KanjiMarks>({});
   const [accessible, setAccessible] = useState(false);
   const [storageError, setStorageError] = useState('');
+  const [syncError, setSyncError] = useState('');
+  const syncNow = useRef<(read: boolean) => void>(() => {});
   const [mode, setMode] = useState<'study' | 'lookup'>('study');
   const [stage, setStage] = useState(0);
   const [selection, setSelection] = useState<{ page: number; size: number }>();
@@ -126,6 +130,81 @@ export default function RailKanji({ account }: { account?: string }) {
     return () => window.removeEventListener('storage', sync);
   }, [keys]);
 
+  useEffect(() => {
+    if (!account || !cloud) return;
+    let active = true;
+    let running = false;
+    let requested = false;
+    let shouldRead = false;
+    const store = window.localStorage;
+    async function work() {
+      if (!active) return;
+      const read = shouldRead;
+      shouldRead = false;
+      // A pending local change is never erased by an older download. Cache is
+      // account-scoped; missing remote rows never erase old local-only marks.
+      if (read) {
+        const remote = await readCloudKanji(cloud!, account!, officialIndex);
+        if (!active) return;
+        const changed = new Set(pendingKanji(store, account!, officialIndex).map(item =>
+          'glyph' in item.change ? item.change.glyph : 'stage' in item.change ? 'stage' : 'cursor'));
+        const cached = loadKanjiMarks(store, keys, officialIndex);
+        for (const [char, mark] of Object.entries(remote.marks)) {
+          if (!changed.has(char) && (cached[char] ?? 'new') !== mark)
+            writeKanjiMark(mark === 'new' ? undefined : mark, char, store, keys, officialIndex);
+        }
+        const pos = remote.position;
+        if (pos && !changed.has('stage') && Number.isInteger(pos.stage) && pos.stage >= 0 && pos.stage < stages.length) {
+          store.setItem(keys.stage, String(pos.stage)); setStage(pos.stage);
+        }
+        const remembered = parseCursor(JSON.stringify(pos?.cursor ?? null));
+        if (remembered && !changed.has('cursor')) { store.setItem(keys.cursor, JSON.stringify(remembered)); setCursor(remembered); }
+        setMarks(loadKanjiMarks(store, keys, officialIndex));
+      }
+      await flushKanji(store, account!, officialIndex, async change => {
+        if (!active) throw new Error('Inactive account view');
+        await saveCloudChange(cloud!, account!, change);
+      });
+      if (active) setSyncError('');
+    }
+    function request(read: boolean) {
+      if (!active) return;
+      shouldRead ||= read;
+      requested = true;
+      if (running) return;
+      running = true;
+      void (async () => {
+        while (active && requested) {
+          requested = false;
+          try {
+            if (navigator.locks) await navigator.locks.request('haru-cloud-sync:' + account, work);
+            else await work();
+          } catch {
+            if (active) setSyncError('계정과 한자 진도를 동기화하지 못했어요. 이 기기의 변경은 보관했고 다시 연결하면 보냅니다.');
+          }
+        }
+        running = false;
+      })();
+    }
+    syncNow.current = request;
+    const retry = () => request(true);
+    const visibility = () => { if (document.visibilityState === 'visible') retry(); };
+    const storage = (e: StorageEvent) => { if (e.key?.startsWith(pendingPrefix(account)) && e.newValue) request(false); };
+    retry();
+    window.addEventListener('online', retry);
+    window.addEventListener('focus', retry);
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('storage', storage);
+    return () => { active = false; syncNow.current = () => {}; window.removeEventListener('online', retry);
+      window.removeEventListener('focus', retry); document.removeEventListener('visibilitychange', visibility); window.removeEventListener('storage', storage); };
+  }, [account, cloud, keys]);
+
+  function queue(change: KanjiChange) {
+    if (!cloud || !account) return;
+    enqueueKanji(window.localStorage, account, change);
+    syncNow.current(false);
+  }
+
   const readings = useMemo<KanjiReadings>(() => {
     const common = dictionary.status === 'ready' ? dictionary.result : none;
     const standard = official.status === 'ready' ? official.result : none;
@@ -167,6 +246,7 @@ export default function RailKanji({ account }: { account?: string }) {
         const latest = loadKanjiMarks(storage, keys, officialIndex);
         const next = decide(latest[target]);
         writeKanjiMark(next, target, storage, keys, officialIndex);
+        queue({ glyph: target, mark: next ?? 'new' });
         setMarks(loadKanjiMarks(storage, keys, officialIndex));
         setStorageError('');
         setAnnouncement(next ? `${labels[next]}로 표시했어요.` : '학습 표시를 지웠어요.');
@@ -199,7 +279,7 @@ export default function RailKanji({ account }: { account?: string }) {
     setStage(next);
     setSelection(undefined);
     setGradePage(undefined);
-    try { window.localStorage.setItem(keys.stage, String(next)); }
+    try { window.localStorage.setItem(keys.stage, String(next)); queue({ stage: next }); }
     catch { setStorageError('선택한 학습 단계를 저장하지 못했어요.'); }
   }
 
@@ -213,7 +293,7 @@ export default function RailKanji({ account }: { account?: string }) {
       const latest = { ...study, glyph: next };
       setSelection({ page: study.page, size: kanjiSize });
       setCursor(latest);
-      try { window.localStorage.setItem(keys.cursor, JSON.stringify(latest)); }
+      try { window.localStorage.setItem(keys.cursor, JSON.stringify(latest)); queue({ cursor: latest }); }
       catch { setStorageError('이어 볼 한자를 저장하지 못했어요.'); }
     }
     if (!modal.current?.open) modal.current?.showModal();
@@ -259,6 +339,8 @@ export default function RailKanji({ account }: { account?: string }) {
       <h1>한자 학습</h1>
     </header>
     {storageError && <p role="status" className="kanji-load-note">{storageError}</p>}
+
+    {syncError && <p role="status" className="kanji-load-note">{syncError} <button type="button" className="app-text-btn" onClick={() => syncNow.current(true)}>다시 연결하기</button></p>}
 
     {mode === 'study' ? <>
       <section className="app-sheet joyo-plan" aria-labelledby={progressTitle}>

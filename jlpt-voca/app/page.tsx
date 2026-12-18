@@ -1,7 +1,8 @@
 'use client';
 
+import { googleEnabled } from '../lib/google-login';
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import data from '../jlpt-words.json';
 import archive from '../archived-words.json';
 import catalogHistory from '../catalog-history.json';
@@ -38,8 +39,8 @@ const archivedWords: Word[] = archive.words;
 const wordsById = new Map<string, Word>([...archivedWords, ...data.words].map(word => [word.id, word]));
 const activeIds: ReadonlySet<string> = new Set(data.words.map(word => word.id));
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const client = url && key ? createClient(url, key) : null;
+const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const client = url && key ? createClient(url, key, { auth: { flowType: 'pkce' } }) : null;
 
 function shuffle<T>(items: T[]): T[] {
   const shuffled = [...items];
@@ -52,72 +53,80 @@ function shuffle<T>(items: T[]): T[] {
 
 export default function Home() {
   const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
+  const [guest, setGuest] = useState(false);
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [accountMessage, setAccountMessage] = useState('');
 
   useEffect(() => {
     if (!client) return;
-    const { data } = client.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setReady(true);
-    });
+    const { data } = client.auth.onAuthStateChange((_event, current) => setSession(current));
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('error') || new URLSearchParams(window.location.hash.slice(1)).has('error')) {
+      setAccountMessage('Google 로그인에 연결하지 못했어요. 이 기기의 학습은 계속할 수 있어요.');
+    }
     return () => data.subscription.unsubscribe();
   }, []);
 
-  if (!client) {
-    return <StudyHome />;
-  }
-  if (!ready) return <main className="center">불러오는 중...</main>;
-  if (!session) return <SignIn client={client} />;
-  return <StudyHome key={session.user.id} client={client} session={session} />;
-}
-
-function SignIn({ client }: { client: SupabaseClient }) {
-  const [signup, setSignup] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-
-  async function authenticate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    const fields = new FormData(event.currentTarget);
-    const credentials = {
-      email: String(fields.get('email')).trim(),
-      password: String(fields.get('password')),
-    };
-    setMessage('');
-    setBusy(true);
+  async function google() {
+    if (!client || accountBusy) return;
+    setAccountBusy(true);
+    setAccountMessage('');
     try {
-      const result = signup
-        ? await client.auth.signUp({ ...credentials, options: { emailRedirectTo: window.location.origin } })
-        : await client.auth.signInWithPassword(credentials);
-
-      if (result.error) setMessage(result.error.message);
-      else if (signup && !result.data.session) setMessage('가입 확인 이메일을 확인한 뒤 로그인하세요.');
+      if (!await googleEnabled(url!, key!)) {
+        setAccountMessage('Google 로그인은 아직 준비 중이에요. 지금 학습한 기록은 이 기기에 그대로 남아요.');
+        setAccountBusy(false);
+        return;
+      }
+      const { data, error } = await client.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin + '/', skipBrowserRedirect: true },
+      });
+      if (error || !data.url) throw new Error('Google unavailable');
+      // Supabase builds the provider authorization URL from the linked project.
+      const next = new URL(data.url);
+      if (next.origin !== new URL(url!).origin) throw new Error('Unexpected authorization origin');
+      window.location.assign(next.href);
     } catch {
-      setMessage('연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
-    } finally {
-      setBusy(false);
+      setAccountMessage('Google 로그인이 아직 준비되지 않았거나 연결에 실패했어요. 이 기기에서 계속 공부할 수 있어요.');
+      setAccountBusy(false);
     }
   }
 
-  return (
-    <main className="auth">
-      <RailBrand />
-      <h1>{signup ? '열차에 처음 오셨나요?' : '다시 오셨네요!'}</h1><p className="muted">{signup ? '계정을 만들면 다른 기기에서도 이어서 학습할 수 있어요.' : '로그인하고 풀던 단어부터 이어가세요.'}</p>
-      <form key={String(signup)} className="authform" onSubmit={authenticate}>
-        <label>이메일<input name="email" type="email" required autoComplete="email" /></label>
-        <label>비밀번호<input name="password" type="password" required minLength={6} autoComplete={signup ? 'new-password' : 'current-password'} /></label>
-        {message && <p role="status">{message}</p>}
-        <button disabled={busy}>{signup ? '회원가입' : '로그인'}</button>
-      </form>
-      <button className="link" disabled={busy} onClick={() => { setSignup(!signup); setMessage(''); }}>
-        {signup ? '로그인 화면으로' : '회원가입 화면으로'}
-      </button>
-    </main>
-  );
+  async function signOut() {
+    if (!client || accountBusy) return;
+    setAccountBusy(true);
+    setAccountMessage('');
+    try {
+      const { error } = await client.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+      setSession(null);
+      setGuest(false);
+    } catch {
+      setGuest(true);
+      setAccountMessage('서버에서 로그아웃을 확인하지 못해 이 기기 모드로 전환했어요.');
+    } finally { setAccountBusy(false); }
+  }
+
+  const current = guest ? null : session;
+  const accountPanel = client && <section className="app-sheet profile-account" aria-label="계정 및 진도 동기화">
+    <h2>기기 간 진도 동기화</h2>
+    <p>{current ? '같은 Google 계정으로 로그인하면 다른 기기에서 이어서 공부할 수 있어요.' :
+      guest && session ? '현재 이 브라우저의 학습 기록으로 공부하고 있어요.' : 'Google 계정으로 로그인하면 맥과 폰에서 같은 진도를 사용할 수 있어요.'}</p>
+    {current ? <>
+      <button className="app-text-btn" type="button" disabled={accountBusy} onClick={() => setGuest(true)}>이 기기 기록으로 공부하기</button>
+      <button className="app-text-btn" type="button" disabled={accountBusy} onClick={() => void signOut()}>로그아웃</button>
+    </> : guest && session ?
+      <button className="app-primary" type="button" onClick={() => setGuest(false)}>계정 기록으로 돌아가기</button> :
+      <button className="app-primary" type="button" disabled={accountBusy} onClick={() => void google()}>Google로 계속하기</button>}
+    {accountMessage && <p role="status">{accountMessage}</p>}
+  </section>;
+  return <StudyHome key={current?.user.id ?? 'local'} client={current ? client ?? undefined : undefined} session={current ?? undefined}
+    accountPanel={accountPanel} onLocal={() => setGuest(true)} />;
 }
 
-function StudyHome({ client, session }: { client?: SupabaseClient; session?: Session }) {
+function StudyHome({ client, session, accountPanel, onLocal }: {
+  client?: SupabaseClient; session?: Session; accountPanel?: React.ReactNode; onLocal: () => void;
+}) {
   const [level, setLevel] = useState<Level>('N5');
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>('daily');
@@ -205,22 +214,22 @@ function StudyHome({ client, session }: { client?: SupabaseClient; session?: Ses
               </div>}
             </div>
             <SettingsButton busy={busy} local={!client} />
-            {client && <button className="rail-logout" title="로그아웃" aria-label="로그아웃" disabled={busy} onClick={() => client.auth.signOut()}><RailIcon name="leave" /></button>}
+
           </div>
         </div>
       </header>}
       <main className={lessonFocus ? 'rail-shell lesson-mode' : 'rail-shell'}>
         {prefError && !lessonFocus && <p className="message error" role="alert">설정을 브라우저에 저장하지 못했어요.</p>}
         {tab === 'batch' && !lessonFocus && <div className="view-intro batch-intro"><button className="app-text-btn" onClick={() => changeTab('library')}>← 단어장</button><h1>30개 묶음</h1></div>}
-        {tab === 'kanji' && <RailKanji account={session?.user.id} />}
-        <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} onTest={() => changeTab('test')} onHistory={() => changeTab('history')} onProfile={() => changeTab('profile')} />
+        {tab === 'kanji' && <RailKanji account={session?.user.id} cloud={client} />}
+        <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} onTest={() => changeTab('test')} onHistory={() => changeTab('history')} onProfile={() => changeTab('profile')} accountPanel={accountPanel} onLocal={onLocal} />
         {tab === 'library' && <footer className="rail-footer"><p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p></footer>}
       </main>
     </StudySettings.Provider>
   );
 }
 
-function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, onTest, onHistory, onProfile }: {
+function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, onTest, onHistory, onProfile, accountPanel, onLocal }: {
   client?: SupabaseClient;
   session?: Session;
   tab: Tab;
@@ -229,6 +238,8 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   onTest: () => void;
   onHistory: () => void;
   onProfile: () => void;
+  accountPanel?: React.ReactNode;
+  onLocal: () => void;
   level: Level;
   onBusyChange: (busy: boolean) => void;
 }) {
@@ -362,11 +373,26 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
 
   if (!record) {
     return error
-      ? <div className="message error" role="alert">{error}<button className="link" onClick={reloadProgress}>다시 불러오기</button></div>
+      ? <div className="message error" role="alert">{error}<button className="link" onClick={reloadProgress}>다시 불러오기</button>
+        {client && <button className="link" onClick={onLocal}>이 기기 기록으로 공부하기</button>}</div>
       : <p role="status">학습 기록을 불러오는 중...</p>;
   }
 
   const progress = record.state;
+  let localImport: DailyProgress | undefined;
+  if (client && record.version === null && tab === 'profile') {
+    try {
+      const candidate = readLocalProgress(level);
+      if (Object.keys(candidate.learned).length || Object.keys(candidate.difficult).length || candidate.daily?.session
+        || candidate.daily?.history?.length || Object.keys(candidate.daily?.cards ?? {}).length || candidate.daily?.testLesson?.ids.length
+        || candidate.tests?.length || candidate.batch || candidate.position || candidate.phase !== 'home' || candidate.quiz) localImport = candidate;
+    } catch { /* An unreadable guest record cannot be imported. */ }
+  }
+  const importPanel = localImport && <section className="app-sheet profile-account">
+    <h2>이 기기의 {level} 진도 가져오기</h2>
+    <p>아직 계정에 저장된 {level} 기록이 없어요. 가져와도 이 브라우저의 기존 기록은 남아요.</p>
+    <button className="app-secondary" type="button" disabled={saving} onClick={() => void mutate(() => localImport!)}>이 기기 기록 가져오기</button>
+  </section>;
   const quiz = progress.quiz;
   const quizIds = quiz ? activeQuizIds(quiz) : [];
   const quizWord = quiz && wordsById.get(quizIds[quiz.index]);
@@ -467,9 +493,9 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
 
   return (
     <>
-      {error && <div className="message error" role="alert">{error}{clash && <button className="link" onClick={reloadProgress}>최신 기록 불러오기</button>}</div>}
+      {error && <div className="message error" role="alert">{error}{clash && <button className="link" onClick={reloadProgress}>최신 기록 불러오기</button>}{client && <button className="link" onClick={onLocal}>이 기기 기록으로 공부하기</button>}</div>}
       {notice && <div className="message" role="status">{notice}<button className="link" onClick={() => setNotice('')}>닫기</button></div>}
-      {tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} studyDays={studyDays} day={day} onTodayTest={startToday} /> : tab === 'library' ? <RailLibrary level={level} words={dailyWords} progress={progress} onBatch={onBatch} /> : tab === 'profile' ? <RailProfile days={studyDays} today={day} level={level} local={!client} showHistory={onHistory} /> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} back={onProfile} /> : tab === 'test' ? (
+      {tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} studyDays={studyDays} day={day} onTodayTest={startToday} /> : tab === 'library' ? <RailLibrary level={level} words={dailyWords} progress={progress} onBatch={onBatch} /> : tab === 'profile' ? <><RailProfile days={studyDays} today={day} level={level} local={!client} showHistory={onHistory} />{accountPanel}{importPanel}</> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} back={onProfile} /> : tab === 'test' ? (
         testOpen && (feedback || quizWord) ?
           <RailBatchQuiz title={feedback?.title ?? (quiz?.kind === 'practice' ? `${level} 타이핑 테스트` : '30개 묶음 입력 테스트')}
             guided={feedback?.guided ?? Boolean(quiz?.guided)} word={quizWord} feedback={feedback} index={quiz?.index ?? 0} count={quizIds.length} round={quiz?.round ?? 0}

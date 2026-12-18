@@ -35,16 +35,22 @@ Supabase 환경 변수가 없으면 로그인 없이 **로컬 모드**로 실행
 
 **기존 단어장**은 원본 [GitHub Pages](https://tuski0.github.io/haru-jlpt/)를 실제 주소에서 엽니다. 50개·100개 세트, 사전 검색, Gemini 분석, 설정과 백업 기능은 그곳에서 그대로 사용합니다. 원본 사이트의 브라우저 기록이나 Gemini 키는 새 앱이 읽거나 수정하지 않습니다. 원본 기록을 보려면 이전에 사용하던 브라우저에서 이전 주소를 열거나, 원본 백업 파일을 원본 앱에서 복원하세요. 두 앱은 별도의 기록을 사용합니다.
 
-### 기존 계정 모드
+### Google 로그인과 계정별 동기화
 
-실제 Supabase 연결이 가능할 때만 아래 설정을 사용하세요. 이번 변경에 새 인프라가 필요하지 않으며, 기존 프로젝트가 있다면 새 프로젝트를 만들거나 스키마를 다시 실행할 필요가 없습니다.
-
-1. 신규 설치에서만 Supabase SQL Editor에 `supabase/schema.sql`을 적용합니다.
-2. `.env.example` 항목대로 프로젝트 URL과 공개용 키를 로컬 `.env.local` 또는 기존 Vercel 환경에 설정합니다. 비밀 키나 서비스 역할 키는 쓰지 않습니다.
-3. 기존 이메일/비밀번호 Auth를 사용합니다. 신규 연결 시 Supabase의 Site URL 및 Redirect URLs에 해당 주소를 등록합니다.
-4. 기존처럼 같은 Supabase 계정으로 로그인하면 사용자·급수별 레코드를 사용합니다. 이번 화면은 기존 JSON 기록에 선택적 `daily` 필드만 추가하며 나머지 기록과 버전 충돌 처리를 유지합니다. 실제 운영 Supabase 및 다른 기기의 동기화는 이번 검증 범위에 포함하지 않았습니다.
+- 게스트 학습은 계정 없이 작동합니다. **마이페이지 → Google로 계속하기**는 공급자가 활성화된 프로젝트에서만 인증 화면을 엽니다.
+- 신규 빈 프로젝트의 스키마는 `supabase/migrations/20261218015322_haru_account_progress_v1.sql`입니다. 초기 앱의 `supabase/schema.sql`과 중복 적용하지 마세요. 이미 기록이 있는 프로젝트는 별도 마이그레이션이 필요합니다.
+- `.env.example`의 프로젝트 URL과 공개용 키를 빌드 환경에 설정합니다. 비밀 키·service_role 키는 프런트엔드에 넣지 않습니다.
+- Supabase Auth에 Google 웹 클라이언트를 연결하고 Google 측 승인 리디렉션 URI에 프로젝트의 `/auth/v1/callback`을 등록합니다. Supabase Site URL 및 허용된 Redirect URL은 실제 앱의 HTTPS 원점(루트 경로)과 일치해야 합니다.
+- 단어 진도는 급수별 버전으로 충돌을 감지합니다. 해당 급수에 계정 기록이 없을 때만 기기 기록을 명시적으로 가져올 수 있습니다. 한자 표시는 글자별, 읽던 단계·위치는 항목별로 동기화하며 실패한 한자 변경은 같은 계정의 기기 저장소에서 재시도합니다. 다른 글자에 대한 변경은 합쳐지고 같은 글자는 서버에 마지막으로 도착한 표시가 남습니다. 게스트 한자 기록은 자동 업로드하지 않습니다. 입력기와 학습 분량 등 설정은 기기별입니다.
 
 ## 검증
+
+계정/게스트 경계 회귀 테스트는 실제 Google이나 데이터베이스에 접속하지 않습니다.
+
+```sh
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:48973 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_fake_for_visual_test npm run build
+node tests/browser-account.mjs
+```
 
 ```sh
 npm test
