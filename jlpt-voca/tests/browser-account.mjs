@@ -75,7 +75,7 @@ const apiKey = 'sb_publishable_fake_for_visual_test';
 const now = Math.floor(Date.now()/1000);
 const jwt = [ {alg:'HS256',typ:'JWT'}, { sub:user,exp:now+3600,role:'authenticated' } ].map(v=>Buffer.from(JSON.stringify(v)).toString('base64url')).join('.')+'.dGVzdA';
 const session = { access_token:jwt, refresh_token:'local-fixture-only',expires_in:3600,expires_at:now+3600,token_type:'bearer',user:{id:user,aud:'authenticated',role:'authenticated',app_metadata:{provider:'google'},user_metadata:{},created_at:new Date().toISOString()} };
-const marks=new Map(), study=new Map(); let position=null, denied=false, preflight=0;
+const marks=new Map(), study=new Map(); let position=null, denied=false, denyKanjiRead=false, preflight=0;
 const fixture=httpServer(async (req,res)=>{
   const endpoint=new URL(req.url,'http://localhost');
   const cors={'access-control-allow-origin':url,'access-control-allow-headers':'apikey,x-client-info,authorization,content-type,accept,prefer,accept-profile,content-profile,range,range-unit,x-supabase-api-version','access-control-allow-methods':'GET,POST,PATCH,OPTIONS'};
@@ -90,6 +90,7 @@ const fixture=httpServer(async (req,res)=>{
     if(endpoint.searchParams.get('user_id')!=='eq.'+user){reply(403,{});return;}
     const grade=endpoint.searchParams.get('level');
     if(table==='study_progress') reply(200,[...study.values()].filter(r=>grade?.startsWith('neq.')?r.level!==grade.slice(4):r.level===grade?.slice(3)));
+    else if(table==='kanji_progress' && denyKanjiRead) reply(403,{message:'fixture read blocked'});
     else if(table==='kanji_progress') reply(200,[...marks].map(([glyph,mark])=>({glyph,mark})).slice(Number(endpoint.searchParams.get('offset')),Number(endpoint.searchParams.get('offset'))+Number(endpoint.searchParams.get('limit'))));
     else if(table==='kanji_position') reply(200,position?[position]:[]);
     else reply(404,{});
@@ -116,12 +117,26 @@ try {
   const click=t=>until('No enabled '+t,()=>evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>!b.disabled&&b.innerText.trim().startsWith(${JSON.stringify(t)}));if(b)b.click();return !!b})()`));
   const toAccount=async () => { await evaluate("localStorage.setItem('sb-127-auth-token',"+JSON.stringify(JSON.stringify(session))+")"); await call('Page.reload'); await body('오늘의 학습'); await click('마이페이지'); await body('로그아웃'); };
   await call('Page.navigate',{url});await body('오늘의 학습');
-  await click('마이페이지');await click('Google로 계속하기');await body('Google 로그인은 아직 준비 중');
+  await click('마이페이지');await body('계정에 자동으로 올라가지 않아요');
+  assert.equal(await evaluate("document.querySelector('.profile-account details')"),null);
+  await click('Google로 계속하기');await body('Google 로그인은 아직 준비 중');
   assert.equal(await evaluate('location.origin'),url); assert.equal(preflight,1);
   const guestWord=JSON.stringify({version:1,state:{learned:{'1':true}}});
   await evaluate("localStorage.setItem('haru-jlpt-train-local-v1:N5',"+JSON.stringify(guestWord)+");localStorage.setItem('haru-jlpt-kanji-mark-v2:local:水','review')");
   await toAccount();await body('이 기기 기록 가져오기');assert.equal(study.size,0);
-  await click('이 기기 기록 가져오기');await until('Explicit import not saved',()=>study.get('N5')?.version===1);
+  assert.equal(await evaluate("document.querySelector('.profile-account details').open"),false);
+  await evaluate("document.querySelector('.profile-account details summary').click()");
+  await body('이 기기에서 확인된 서버 저장이 아직 없어요');
+  denied=true;await click('이 기기 기록 가져오기');await body('저장하지 못했어요 · 다시 시도');
+  await body('같은 동작을 한 번 더 해 주세요');
+  assert.equal(study.size,0);assert.equal(await evaluate("!!document.querySelector('.profile-account time')"),false);
+  assert.equal(await evaluate("document.body.innerText.includes('연결되면 동기화')"),false);
+  denied=false;await click('이 기기 기록 가져오기');await until('Explicit import not saved',()=>study.get('N5')?.version===1);
+  await body('이 기기의 마지막 서버 저장:');
+  assert.equal(await evaluate("document.body.innerText.includes('저장하지 못했어요')"),false);
+  const receiptKey='haru-jlpt-server-save-v1:'+user;
+  const receipt=()=>evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(receiptKey)+'))');
+  const wordReceipt=await receipt();assert.equal(wordReceipt.area,'words');
   assert.equal(await evaluate("localStorage.getItem('haru-jlpt-train-local-v1:N5')"),guestWord);
   // Two devices observe an empty grade; one inserts first. The first
   // writer's data must survive and the stale client must offer a reload.
@@ -132,20 +147,29 @@ try {
   assert.deepEqual(study.get('N4').state.learned,{other:true});
   await click('최신 기록 불러오기');await body('기기 간 진도 동기화');
   assert.equal(await evaluate("document.body.innerText.includes('이 기기 기록 가져오기')"),false);
-  marks.set('月','seen');await click('한자');await body('공부한 한자');
+  marks.set('月','seen');denyKanjiRead=true;await click('한자');await body('계정의 한자 진도를 불러오지 못했어요');
+  assert.deepEqual(await receipt(),wordReceipt);
+  assert.equal(await evaluate("document.body.innerText.includes('연결되면 동기화')"),false);
+  denyKanjiRead=false;await click('다시 연결하기');await body('공부한 한자');
   await click('이 묶음 공부하기');await body('학습함');await click('다시 보기');
   await until('Mark/position not uploaded',()=>marks.get('一')==='review'&&position?.cursor?.glyph==='一');
   assert.equal(marks.get('月'),'seen');assert.equal(marks.has('水'),false);
-  await click('다음 한자');denied=true;await click('다시 보기');
+  await until('Confirmed kanji receipt not stored',async ()=> (await receipt())?.area==='kanji');
+  const kanjiReceipt = await receipt();
+  denied=true;await click('다음 한자');await click('다시 보기');
   await until('Offline mark not queued',()=>evaluate(`Object.keys(localStorage).some(k=>k.startsWith('haru-jlpt-kanji-pending-v1:')&&k.endsWith('mark:二'))`));
-  await evaluate("document.querySelector('[aria-label=\"한자 상세 닫기\"]').click()");await body('동기화하지 못했어요');
+  await body('이 기기에 저장됨 · 연결되면 동기화');
+  assert.equal(await evaluate("document.querySelector('.kanji-dialog[open]').innerText.includes('연결되면 동기화')"),true);
+  assert.deepEqual(await receipt(),kanjiReceipt);
+  await evaluate("document.querySelector('[aria-label=\"한자 상세 닫기\"]').click()");await body('이 기기에 저장됨 · 연결되면 동기화');
   denied=false;await click('다시 연결하기');await until('Queued change not retried',()=>marks.get('二')==='review'&&position.cursor.glyph==='二');
+  await until('Cleared queue should be quiet',()=>evaluate("!document.body.innerText.includes('연결되면 동기화')"));
   // A fresh browser storage (second simulated device) must recover server data.
   await evaluate('localStorage.clear()');await toAccount();await click('한자');await body('다시 볼 한자');
   await until('Fresh browser did not restore cursor',()=>evaluate("document.querySelector('.joyo-plan .app-primary').innerText.includes('二')"));
   assert.equal(await evaluate("localStorage.getItem('haru-jlpt-kanji-mark-v2:"+user+":一')"),'review');
   assert.equal(await evaluate("localStorage.getItem('haru-jlpt-kanji-mark-v2:"+user+":月')"),'seen');
-  console.log('Chromium: disabled Google stays in guest, explicit import, stale grade import conflict, no guest kanji upload, independent marks, saved cursor, offline retry and fresh storage restore passed (fixture Auth/Data API, no real OAuth).');
+  console.log('Chromium: disabled Google stays in guest, explicit import, stale grade import conflict, quiet successful saves, failure vs queued copy, confirmed receipt, no guest kanji upload, independent marks, saved cursor, offline retry and fresh storage restore passed (fixture Auth/Data API, no real OAuth).');
 } finally {
   fixture.closeAllConnections(); fixture.close();
   sockets.forEach(socket=>socket.close());browser.kill();next?.kill();await sleep(260);

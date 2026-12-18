@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { recordServerSave } from '../lib/sync-receipt';
+import syncStyles from './sync-status.module.css';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { enqueueKanji, flushKanji, pendingKanji, pendingPrefix, readCloudKanji, saveCloudChange, type KanjiChange } from '../lib/joyo-cloud';
 import catalog from '../jlpt-words.json';
@@ -82,7 +84,7 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
   const [marks, setMarks] = useState<KanjiMarks>({});
   const [accessible, setAccessible] = useState(false);
   const [storageError, setStorageError] = useState('');
-  const [syncError, setSyncError] = useState('');
+  const [syncIssue, setSyncIssue] = useState<'queued' | 'load-failed'>();
   const syncNow = useRef<(read: boolean) => void>(() => {});
   const [mode, setMode] = useState<'study' | 'lookup'>('study');
   const [stage, setStage] = useState(0);
@@ -164,8 +166,9 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
       await flushKanji(store, account!, officialIndex, async change => {
         if (!active) throw new Error('Inactive account view');
         await saveCloudChange(cloud!, account!, change);
+        recordServerSave(account!, 'kanji');
       });
-      if (active) setSyncError('');
+      if (active) setSyncIssue(undefined);
     }
     function request(read: boolean) {
       if (!active) return;
@@ -180,7 +183,11 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
             if (navigator.locks) await navigator.locks.request('haru-cloud-sync:' + account, work);
             else await work();
           } catch {
-            if (active) setSyncError('계정과 한자 진도를 동기화하지 못했어요. 이 기기의 변경은 보관했고 다시 연결하면 보냅니다.');
+            if (!active) continue;
+            let queued = false;
+            try { queued = pendingKanji(store, account!, officialIndex).length > 0; }
+            catch { /* Without a confirmed queue, don't claim a local backup. */ }
+            setSyncIssue(queued ? 'queued' : 'load-failed');
           }
         }
         running = false;
@@ -200,9 +207,14 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
   }, [account, cloud, keys]);
 
   function queue(change: KanjiChange) {
-    if (!cloud || !account) return;
-    enqueueKanji(window.localStorage, account, change);
-    syncNow.current(false);
+    if (!cloud || !account) return true;
+    try {
+      enqueueKanji(window.localStorage, account, change);
+      syncNow.current(false);
+    } catch {
+      return false;
+    }
+    return true;
   }
 
   const readings = useMemo<KanjiReadings>(() => {
@@ -246,9 +258,9 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
         const latest = loadKanjiMarks(storage, keys, officialIndex);
         const next = decide(latest[target]);
         writeKanjiMark(next, target, storage, keys, officialIndex);
-        queue({ glyph: target, mark: next ?? 'new' });
+        const accepted = queue({ glyph: target, mark: next ?? 'new' });
         setMarks(loadKanjiMarks(storage, keys, officialIndex));
-        setStorageError('');
+        setStorageError(accepted ? '' : '이 기기에만 저장됐어요. 계정으로 보낼 변경을 기록하지 못했어요.');
         setAnnouncement(next ? `${labels[next]}로 표시했어요.` : '학습 표시를 지웠어요.');
       }
       // Only the same glyph needs serializing. A per-glyph key also keeps
@@ -279,7 +291,10 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
     setStage(next);
     setSelection(undefined);
     setGradePage(undefined);
-    try { window.localStorage.setItem(keys.stage, String(next)); queue({ stage: next }); }
+    try {
+      window.localStorage.setItem(keys.stage, String(next));
+      setStorageError(queue({ stage: next }) ? '' : '이 기기에만 저장됐어요. 계정으로 보낼 변경을 기록하지 못했어요.');
+    }
     catch { setStorageError('선택한 학습 단계를 저장하지 못했어요.'); }
   }
 
@@ -293,7 +308,10 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
       const latest = { ...study, glyph: next };
       setSelection({ page: study.page, size: kanjiSize });
       setCursor(latest);
-      try { window.localStorage.setItem(keys.cursor, JSON.stringify(latest)); queue({ cursor: latest }); }
+      try {
+        window.localStorage.setItem(keys.cursor, JSON.stringify(latest));
+        setStorageError(queue({ cursor: latest }) ? '' : '이 기기에만 저장됐어요. 계정으로 보낼 변경을 기록하지 못했어요.');
+      }
       catch { setStorageError('이어 볼 한자를 저장하지 못했어요.'); }
     }
     if (!modal.current?.open) modal.current?.showModal();
@@ -333,6 +351,11 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
     finish: closeGlyph,
   } : undefined;
 
+  const syncException = syncIssue && <p className={syncStyles.exception} role="status">
+    <span>{syncIssue === 'queued' ? '이 기기에 저장됨 · 연결되면 동기화' : '계정의 한자 진도를 불러오지 못했어요.'}</span>
+    <button type="button" className="app-text-btn" onClick={() => syncNow.current(true)}>다시 연결하기</button>
+  </p>;
+
   return <div className="rail-kanji">
     <header className="view-intro workspace-intro">
       <span>학년별로 찾아보고, 원하는 분량만큼</span>
@@ -340,7 +363,7 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
     </header>
     {storageError && <p role="status" className="kanji-load-note">{storageError}</p>}
 
-    {syncError && <p role="status" className="kanji-load-note">{syncError} <button type="button" className="app-text-btn" onClick={() => syncNow.current(true)}>다시 연결하기</button></p>}
+    {!glyph && !recall && syncException}
 
     {mode === 'study' ? <>
       <section className="app-sheet joyo-plan" aria-labelledby={progressTitle}>
@@ -457,6 +480,7 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
     </div>}
         </>}
         <span className="visually-hidden" role="status">{announcement}</span>
+        {(glyph || recall) && syncException}
         {storageError && <p role="status" className="kanji-load-note">{storageError}</p>}
       </div>
     </dialog>

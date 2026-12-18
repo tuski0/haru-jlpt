@@ -23,6 +23,9 @@ import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
 import { expectedAnswer, gradeJapanese, type AnswerMode } from '../lib/japanese';
 import { defaults, parsePreferences, SettingsButton, StudySettings, useStudySettings, type StudyPreferences } from './study-settings';
+import { recordServerSave } from '../lib/sync-receipt';
+import { SyncInfo } from './sync-info';
+import syncStyles from './sync-status.module.css';
 import { localProgressKey, readLocalProgress, writeLocalProgress } from '../lib/local-train';
 
 type Tab = 'daily' | 'test' | 'library' | 'profile' | 'history' | 'batch' | 'kanji';
@@ -111,13 +114,14 @@ export default function Home() {
   const accountPanel = client && <section className="app-sheet profile-account" aria-label="계정 및 진도 동기화">
     <h2>기기 간 진도 동기화</h2>
     <p>{current ? '같은 Google 계정으로 로그인하면 다른 기기에서 이어서 공부할 수 있어요.' :
-      guest && session ? '현재 이 브라우저의 학습 기록으로 공부하고 있어요.' : 'Google 계정으로 로그인하면 맥과 폰에서 같은 진도를 사용할 수 있어요.'}</p>
+      '이 기기 모드의 기록은 이 브라우저에만 남아요. 계정에 자동으로 올라가지 않아요.'}</p>
     {current ? <>
       <button className="app-text-btn" type="button" disabled={accountBusy} onClick={() => setGuest(true)}>이 기기 기록으로 공부하기</button>
       <button className="app-text-btn" type="button" disabled={accountBusy} onClick={() => void signOut()}>로그아웃</button>
     </> : guest && session ?
       <button className="app-primary" type="button" onClick={() => setGuest(false)}>계정 기록으로 돌아가기</button> :
       <button className="app-primary" type="button" disabled={accountBusy} onClick={() => void google()}>Google로 계속하기</button>}
+    {current && <SyncInfo account={current.user.id} />}
     {accountMessage && <p role="status">{accountMessage}</p>}
   </section>;
   return <StudyHome key={current?.user.id ?? 'local'} client={current ? client ?? undefined : undefined} session={current ?? undefined}
@@ -250,6 +254,8 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const retryWord = '저장하지 못했어요 · 다시 시도';
+
   const [day, setDay] = useState(localDay);
   const [historyChange, setHistoryChange] = useState(0);
   const [otherRemoteDays, setOtherRemoteDays] = useState<string[]>([]);
@@ -339,8 +345,10 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     setSaving(true);
     onBusyChange(true);
     setError('');
+    let writing = false;
     try {
       const next = carryCatalogAliases(await getNext(), catalogHistory.aliases);
+      writing = next !== record.state;
       if (next === record.state) return true;
       if (!client || !userId) {
         writeLocalProgress(level, next);
@@ -357,11 +365,15 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
       if (error?.code === '23505' || (!error && !data)) {
         throw new Error('다른 기기에서 학습 기록이 바뀌었습니다. 최신 기록을 불러와 주세요.');
       }
-      if (error) throw new Error('학습 기록을 저장하지 못했습니다. 다시 시도해 주세요.');
+      if (error) throw new Error(retryWord);
       setRecord({ state: next, version: data.version });
+      recordServerSave(userId, 'words');
       return true;
     } catch (error) {
-      setError(error instanceof Error ? error.message : '다시 시도해 주세요.');
+      // A failed word write is not stored or queued here. The learner can
+      // retry the original action with its input and current grade version.
+      setError(writing && !(error instanceof Error && error.message.startsWith('다른 기기')) ? retryWord
+        : error instanceof Error ? error.message : '다시 시도해 주세요.');
       return false;
     } finally {
       mutation.current = false;
@@ -494,7 +506,12 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
 
   return (
     <>
-      {error && <div className="message error" role="alert">{error}{clash && <button className="link" onClick={reloadProgress}>최신 기록 불러오기</button>}{client && <button className="link" onClick={onLocal}>이 기기 기록으로 공부하기</button>}</div>}
+      {error && <div className={syncStyles.exception} role="alert">
+        <strong>{error}</strong>
+        {error === retryWord && <span>같은 동작을 한 번 더 해 주세요.</span>}
+        {clash && <button className="app-text-btn" type="button" onClick={reloadProgress}>최신 기록 불러오기</button>}
+        {client && <button className="app-text-btn" type="button" onClick={onLocal}>이 기기 기록으로 공부하기</button>}
+      </div>}
       {notice && <div className="message" role="status">{notice}<button className="link" onClick={() => setNotice('')}>닫기</button></div>}
       {tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} studyDays={studyDays} day={day} onTodayTest={startToday} /> : tab === 'library' ? <RailLibrary level={level} words={dailyWords} progress={progress} onBatch={onBatch} /> : tab === 'profile' ? <><RailProfile level={level} local={!client} showHistory={onHistory} />{accountPanel}{importPanel}</> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} back={onProfile} /> : tab === 'test' ? (
         testOpen && (feedback || quizWord) ?
