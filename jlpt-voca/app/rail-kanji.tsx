@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { recordServerSave } from '../lib/sync-receipt';
 import syncStyles from './sync-status.module.css';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { enqueueKanji, flushKanji, pendingKanji, pendingPrefix, readCloudKanji, saveCloudChange, type KanjiChange } from '../lib/joyo-cloud';
 import catalog from '../jlpt-words.json';
 import { KanjiLessonScreen } from './kanji-lesson';
-import { buildReadingExamples } from '../lib/joyo-recall';
+import { buildReadingExamples, readingExampleFingerprint } from '../lib/joyo-recall';
 import { readKanjiLesson, startKanjiLesson, type KanjiLesson, type KanjiMode } from '../lib/joyo-lesson';
 import characters from '../lib/joyo-characters.json';
 import school from '../lib/joyo-school-grades.json';
@@ -76,6 +76,7 @@ type DetailProps = {
   retryReadings: () => void;
   retryOfficial: () => void;
   retryKorean: () => void;
+  beforeStrokes?: ReactNode;
 };
 
 export default function RailKanji({ account, cloud, onFocus }: { account?: string; cloud?: SupabaseClient; onFocus: (focus: boolean) => void }) {
@@ -295,7 +296,29 @@ export default function RailKanji({ account, cloud, onFocus }: { account?: strin
     }
   }
 
-  function persistLesson(next: KanjiLesson) {
+  function persistLesson(requested: KanjiLesson) {
+    let next = requested;
+    const passCard = run?.mode === next.mode && run.index === next.index && run.phase === 'card' && next.phase === 'question';
+    if (next.phase === 'card' || next.phase === 'question') {
+      const char = next.glyphs[next.index];
+      const cards = wordExamples().get(char) ?? [];
+      if (cards.length) {
+        const storage = window.localStorage;
+        const key = keys.lesson + 'examples:' + char;
+        const fingerprint = readingExampleFingerprint(cards);
+        try {
+          const exposed = storage.getItem(key) === fingerprint;
+          if (passCard && !exposed) storage.setItem(key, fingerprint);
+          if (!passCard && !exposed && next.phase === 'question') {
+            // An older paused quiz did not preview its examples. Keep its
+            // question index, but show the missing material before resuming.
+            next = { ...next, phase: 'card' };
+          } else if (next.phase === 'card' && next.mode === 'review' && exposed) {
+            next = { ...next, phase: 'question' };
+          }
+        } catch { /* Storage access is handled by the saved-draft write below. */ }
+      }
+    }
     try { window.localStorage.setItem(keys.lesson + next.mode, JSON.stringify(next)); }
     catch { setStorageError('이어갈 학습을 이 브라우저에 저장하지 못했어요. 저장 설정을 확인해 주세요.'); return false; }
     setDrafts(current => ({ ...current, [next.mode]: next }));
@@ -404,7 +427,7 @@ export default function RailKanji({ account, cloud, onFocus }: { account?: strin
   const resourceProps = { dictionary, official, korean, retryReadings, retryOfficial, retryKorean };
   if (run && activeGlyph) return <KanjiLessonScreen run={run} label={run.mode === 'review' ? '다시 볼 한자' : run.mode === 'single' ? '한자 읽기' : stages[run.stage].label}
     cards={wordExamples().get(activeGlyph) ?? []}
-    studyCard={<KanjiPanel key={activeGlyph} glyph={activeGlyph} locked={false} {...resourceProps} />}
+    studyCard={examples => <KanjiPanel key={activeGlyph} glyph={activeGlyph} locked={false} {...resourceProps} beforeStrokes={examples} />}
     notices={<>{syncException}{storageError && <p role="status" className="kanji-load-note">{storageError}</p>}</>}
     update={persistLesson} saveMark={(char, mark) => saveMark(char, () => mark)} close={closeLesson} />;
 
@@ -541,7 +564,7 @@ function ReadingLines({ entry }: { entry?: KanjiReadings[string] }) {
   </dl>;
 }
 
-function KanjiPanel({ glyph, dictionary, official, korean, mark, locked, toggle, retryReadings, retryOfficial, retryKorean }: DetailProps) {
+function KanjiPanel({ glyph, dictionary, official, korean, mark, locked, toggle, retryReadings, retryOfficial, retryKorean, beforeStrokes }: DetailProps) {
   const [diagrams, retryDiagrams] = useResource(fetchDiagrams);
   const diagram = diagrams.status === 'ready' ? diagrams.result[glyph] : null;
   const total = diagram?.paths.length ?? 0;
@@ -578,6 +601,7 @@ function KanjiPanel({ glyph, dictionary, official, korean, mark, locked, toggle,
         <RailIcon name={status === 'seen' ? 'check' : 'repeat'} />{labels[status]}{mark === status && <span className="visually-hidden"> (선택 해제할 수 있음)</span>}
       </button>)}
     </div>}
+    {beforeStrokes}
     <section className="joyo-strokes" aria-label="획순">
       <div className="section-split"><h3>획순</h3>{total > 0 && <b>그림 기준 {total}획</b>}</div>
       {diagram && total > 0 ? <StrokeOrder glyph={glyph} diagram={diagram} />

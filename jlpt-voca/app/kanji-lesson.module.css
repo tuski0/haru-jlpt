@@ -18,3 +18,64 @@
 .feedback p { margin: 3px 0; font-size: 14px; }
 .feedback p strong { font-size: 19px; }
 .feedback p span { color: var(--muted); }
+
+/* These controls are part of the kanji quiz, not the word spelling candidate
+   picker. Keep one stable conversion line and let the full page scroll on a
+   viewport too short to fit the card and every 44px keyboard target. */
+.screen :global(.lesson-top) { padding: 0; }
+.screen[data-phase='question']:global(.use-kana-pad) {
+  height: auto;
+  min-height: 100dvh;
+  gap: clamp(5px, 1.1dvh, 10px);
+}
+.screen[data-phase='question']:global(.use-kana-pad) .prompt {
+  flex: 1 0 auto;
+  min-height: min-content;
+  max-height: none;
+  overflow: visible;
+  padding: clamp(8px, 1.65dvh, 14px);
+}
+.screen[data-phase='question']:is(:global(.use-kana-pad), :global(.has-os-keyboard)) .prompt :global(.lesson-instruction) {
+  margin: 5px auto 3px;
+  font-size: clamp(12px, 2.25dvh, 15px);
+  line-height: 1.3;
+}
+.screen[data-phase='question']:is(:global(.use-kana-pad), :global(.has-os-keyboard)) .prompt :global(.joyo-recall-word) {
+  flex: none;
+  width: min(100%, 360px);
+  margin-block: auto;
+  padding: clamp(4px, 1.05dvh, 10px) 8px;
+  font-size: clamp(28px, min(10vw, 5.9dvh), 50px);
+  line-height: 1.15;
+}
+.screen[data-phase='question']:global(.use-kana-pad) :global(.lesson-dock) { padding-block-start: 5px; }
+.screen[data-phase='question']:global(.use-kana-pad) :global(.lesson-answer) { gap: 4px; }
+.screen[data-phase='question']:global(.use-kana-pad) :global(#rail-answer) { min-height: 44px; padding-block: 5px; margin: 0; }
+.screen[data-phase='question']:global(.use-kana-pad) :global(.fixed-conversion) { grid-template-rows: 28px; }
+.screen[data-phase='question']:global(.use-kana-pad) :global(.answer-candidate-slot) { display: none; }
+.screen[data-phase='question']:global(.use-kana-pad) :global(.native-key-hint) { font-size: 12px; line-height: 1.16; }
+.screen[data-phase='question']:global(.use-kana-pad) :global(.lesson-actions) > button { min-height: 44px; padding-block: 6px; }
+
+@media (max-width: 680px) {
+  .screen[data-phase='question']:global(.has-os-keyboard) .prompt {
+    flex: 0 0 auto;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+    padding-block: 7px;
+  }
+  .screen[data-phase='question']:global(.has-os-keyboard) .prompt :global(.joyo-recall-word) {
+    margin-block: 4px 0;
+    font-size: clamp(27px, calc(var(--rail-visible-height) * .085), 40px);
+    padding-block: 4px;
+  }
+}
+
+.examples { margin-block: 12px 0; padding: 9px 11px; border-radius: 11px; background: #f1f6f3; border: 1px solid #dae9e2; }
+.examples h2 { margin: 0 0 3px; color: #235f54; font-size: 14px; font-weight: 750; }
+.examples ol { margin: 0; padding-left: 1.25em; color: var(--muted); }
+.examples li { padding: 5px 0 4px 2px; line-height: 1.28; }
+.examples li + li { border-top: 1px solid #dde9e2; }
+.exampleWord { color: var(--ink); font-size: 18px; margin-inline-end: 8px; }
+.exampleReading { color: #315b4e; font-size: 15px; font-weight: 650; }
+.exampleMeaning { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }

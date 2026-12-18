@@ -8,7 +8,7 @@ import { Meter, RailIcon } from './rail-design';
 import styles from './kanji-lesson.module.css';
 
 export function KanjiLessonScreen({ run, cards, label, studyCard, notices, update, saveMark, close }: {
-  run: KanjiLesson; cards: readonly ReadingCard[]; label: string; studyCard: ReactNode; notices: ReactNode;
+  run: KanjiLesson; cards: readonly ReadingCard[]; label: string; studyCard: (examples?: ReactNode) => ReactNode; notices: ReactNode;
   update: (run: KanjiLesson) => boolean; saveMark: (glyph: string, mark: Mark) => Promise<boolean>; close: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -98,11 +98,18 @@ export function KanjiLessonScreen({ run, cards, label, studyCard, notices, updat
     </> : showCard ? <>
       <div className={`lesson-content ${styles.card}`}>
         <h1 ref={heading} className={styles.stageTitle} tabIndex={-1}>{label} <span>· 한자 카드</span></h1>
-        {studyCard}
+        {studyCard(cards.length ? <section className={styles.examples} aria-label="읽기 테스트 단어">
+          <h2>읽기 테스트에 나오는 단어</h2>
+          <ol>{cards.map(example => <li key={example.word}>
+            <strong className={styles.exampleWord} lang="ja">{example.word}</strong>
+            <span className={styles.exampleReading} lang="ja">{example.readings.join(' · ')}</span>
+            <span className={styles.exampleMeaning}>{example.meaning}</span>
+          </li>)}</ol>
+        </section> : undefined)}
       </div>
       <div className="lesson-dock">
         {!cards.length && <p className={styles.noExample}>이 글자에 연결된 단어가 없어 카드로만 학습해요.</p>}
-        <div className="lesson-actions">{cards.length ? <button className="app-primary" type="button" onClick={() => { if (update({ ...run, phase: 'question', question: 0, feedback: undefined })) answer.reset(); }}>
+        <div className="lesson-actions">{cards.length ? <button className="app-primary" type="button" onClick={() => { if (update({ ...run, phase: 'question', question: cards[run.question] ? run.question : 0, feedback: undefined })) answer.reset(); }}>
           읽기 테스트 · {cards.length}문제 <RailIcon name="arrow" />
         </button> : <>
           <button className="app-secondary" type="button" disabled={busy} onClick={() => { void rateCard('review'); }}>다시 볼래요</button>

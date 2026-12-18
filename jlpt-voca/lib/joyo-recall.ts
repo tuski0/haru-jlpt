@@ -60,6 +60,10 @@ export function reviewReadingPlan(order: readonly string[], marks: KanjiMarks, e
   return { queue: available.slice(0, limit), remaining: Math.max(0, available.length - limit), withoutExamples: pending.length - available.length };
 }
 
+export function readingExampleFingerprint(cards: readonly ReadingCard[]): string {
+  return JSON.stringify(cards.map(({ word, readings, meaning }) => [word, readings, meaning]));
+}
+
 export function gradeKanjiReading(card: ReadingCard, raw: string, romaji: boolean): boolean {
   const input = raw.trim();
   const response = romaji ? previewReading(input) : { kana: input, complete: isKanaReading(input) };
