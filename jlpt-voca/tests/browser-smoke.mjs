@@ -189,6 +189,8 @@ try {
     assert.equal(result.grade, grade);
     assert.ok(result.font >= 26 && result.shape.length > 40 && result.visible && !result.overflow, `Readable overview on ${grade}`);
     trainShapes.add(result.shape);
+    if (grade === 'N3') await captureWorkspace('daily-n3');
+    await changeViewport(320, 640);
   }
   assert.equal(trainShapes.size, 5);
   await changeViewport(390, 844);
@@ -200,9 +202,15 @@ try {
   await body('0일 연속 학습');
   await enterTest();
   await body('오늘의 학습을 마치면');
+  await verifyResponsiveAction('.test-setup > .app-primary');
+  await captureWorkspace('typing-test-empty');
+  await click('오늘의 학습으로');
+  await until('Empty test action did not return to Daily Study', () => evaluate("!!document.querySelector('.mission-card')"));
+  await enterTest();
   await evaluate("document.querySelector('.test-other-scopes summary').click()");
   await body('출제 범위');
-  await verifyResponsiveAction('.test-setup .app-primary');
+  const fallbackAction = await evaluate("document.querySelector('.test-other-scopes .app-primary')?.textContent.includes('테스트 시작')");
+  assert.ok(fallbackAction, 'The optional range still offers a working start action');
   await settings(true);
   await body('학습 설정');
   assert.equal(await evaluate("document.querySelector('dialog').open"), true);

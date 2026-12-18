@@ -222,20 +222,21 @@ function StudyHome({ client, session, accountPanel, onLocal }: {
         {prefError && !lessonFocus && <p className="message error" role="alert">설정을 브라우저에 저장하지 못했어요.</p>}
         {tab === 'batch' && !lessonFocus && <div className="view-intro batch-intro"><button className="app-text-btn" onClick={() => changeTab('library')}>← 단어장</button><h1>30개 묶음</h1></div>}
         {tab === 'kanji' && <RailKanji account={session?.user.id} cloud={client} />}
-        <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} onTest={() => changeTab('test')} onHistory={() => changeTab('history')} onProfile={() => changeTab('profile')} accountPanel={accountPanel} onLocal={onLocal} />
+        <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} onTest={() => changeTab('test')} onStudy={() => changeTab('daily')} onHistory={() => changeTab('history')} onProfile={() => changeTab('profile')} accountPanel={accountPanel} onLocal={onLocal} />
         {tab === 'library' && <footer className="rail-footer"><p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p></footer>}
       </main>
     </StudySettings.Provider>
   );
 }
 
-function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, onTest, onHistory, onProfile, accountPanel, onLocal }: {
+function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, onTest, onStudy, onHistory, onProfile, accountPanel, onLocal }: {
   client?: SupabaseClient;
   session?: Session;
   tab: Tab;
   onFocus: (active: boolean) => void;
   onBatch: () => void;
   onTest: () => void;
+  onStudy?: () => void;
   onHistory: () => void;
   onProfile: () => void;
   accountPanel?: React.ReactNode;
@@ -502,7 +503,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
             hint={hint} busy={disabled} onFocus={onFocus} onPause={() => { setFeedback(undefined); setTestOpen(false); }}
             onSubmit={submitBatch} onNext={closeBatchFeedback} /> :
           <RailTest level={level} pools={pools} today={todayTest} words={wordsById} saved={quiz} last={progress.tests?.at(-1)} batches={pendingTests}
-            busy={disabled} resume={() => void resumeQuiz()}
+            busy={disabled} onStudy={onStudy} resume={() => void resumeQuiz()}
             discard={() => { if (quiz?.kind === 'practice') void mutate(() => ({ ...progress, quiz: null })); }}
             start={(ids, count, ordered) => startQuiz(ids, count, undefined, ordered)} startBatch={(ids, batch) => startQuiz(ids, ids.length, batch)} />
       ) : !batchPaused && progress.phase !== 'home' && current ? (
