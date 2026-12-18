@@ -151,17 +151,27 @@ try {
   assert.deepEqual(await receipt(),wordReceipt);
   assert.equal(await evaluate("document.body.innerText.includes('연결되면 동기화')"),false);
   denyKanjiRead=false;await click('다시 연결하기');await body('공부한 한자');
-  await click('이 묶음 공부하기');await body('학습함');await click('다시 보기');
+  await click('이 묶음 공부하기');await body('한자 1 / 10');
+  assert.equal(await evaluate("document.querySelector('dialog[open], .rail-nav')"),null);
+  await click('읽기 테스트');await click('모르겠어요');await body('읽기를 확인해 보세요.');
   await until('Mark/position not uploaded',()=>marks.get('一')==='review'&&position?.cursor?.glyph==='一');
   assert.equal(marks.get('月'),'seen');assert.equal(marks.has('水'),false);
   await until('Confirmed kanji receipt not stored',async ()=> (await receipt())?.area==='kanji');
   const kanjiReceipt = await receipt();
-  denied=true;await click('다음 한자');await click('다시 보기');
+  denied=true;
+  await click('다음 단어');
+  await evaluate(`(() => {
+    const input=document.querySelector('#rail-answer');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'ひとつ');
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  })()`);
+  await click('정답 확인');await body('한자 2 / 10');
+  await click('읽기 테스트');await click('모르겠어요');
   await until('Offline mark not queued',()=>evaluate(`Object.keys(localStorage).some(k=>k.startsWith('haru-jlpt-kanji-pending-v1:')&&k.endsWith('mark:二'))`));
   await body('이 기기에 저장됨 · 연결되면 동기화');
-  assert.equal(await evaluate("document.querySelector('.kanji-dialog[open]').innerText.includes('연결되면 동기화')"),true);
+  assert.equal(await evaluate("document.querySelector('[aria-label=\"한자 연속 학습\"]').innerText.includes('연결되면 동기화')"),true);
   assert.deepEqual(await receipt(),kanjiReceipt);
-  await evaluate("document.querySelector('[aria-label=\"한자 상세 닫기\"]').click()");await body('이 기기에 저장됨 · 연결되면 동기화');
+  await evaluate("document.querySelector('[aria-label=\"한자 학습 잠시 멈추기\"]').click()");await body('이 기기에 저장됨 · 연결되면 동기화');
   denied=false;await click('다시 연결하기');await until('Queued change not retried',()=>marks.get('二')==='review'&&position.cursor.glyph==='二');
   await until('Cleared queue should be quiet',()=>evaluate("!document.body.innerText.includes('연결되면 동기화')"));
   // A fresh browser storage (second simulated device) must recover server data.

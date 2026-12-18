@@ -225,7 +225,7 @@ function StudyHome({ client, session, accountPanel, onLocal }: {
       <main className={lessonFocus ? 'rail-shell lesson-mode' : 'rail-shell'}>
         {prefError && !lessonFocus && <p className="message error" role="alert">설정을 브라우저에 저장하지 못했어요.</p>}
         {tab === 'batch' && !lessonFocus && <div className="view-intro batch-intro"><button className="app-text-btn" onClick={() => changeTab('library')}>← 단어장</button><h1>30개 묶음</h1></div>}
-        {tab === 'kanji' && <RailKanji account={session?.user.id} cloud={client} />}
+        {tab === 'kanji' && <RailKanji account={session?.user.id} cloud={client} onFocus={setLessonFocus} />}
         <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} onTest={() => changeTab('test')} onStudy={() => changeTab('daily')} onHistory={() => changeTab('history')} onProfile={() => changeTab('profile')} accountPanel={accountPanel} onLocal={onLocal} />
         {tab === 'library' && <footer className="rail-footer"><p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p></footer>}
       </main>

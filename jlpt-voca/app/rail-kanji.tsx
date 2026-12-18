@@ -6,8 +6,9 @@ import syncStyles from './sync-status.module.css';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { enqueueKanji, flushKanji, pendingKanji, pendingPrefix, readCloudKanji, saveCloudChange, type KanjiChange } from '../lib/joyo-cloud';
 import catalog from '../jlpt-words.json';
-import { KanjiRecall } from './kanji-recall';
-import { buildReadingExamples, reviewReadingPlan, type RecallItem } from '../lib/joyo-recall';
+import { KanjiLessonScreen } from './kanji-lesson';
+import { buildReadingExamples } from '../lib/joyo-recall';
+import { readKanjiLesson, startKanjiLesson, type KanjiLesson, type KanjiMode } from '../lib/joyo-lesson';
 import characters from '../lib/joyo-characters.json';
 import school from '../lib/joyo-school-grades.json';
 import { filterKanji, kanjiPageFor, koreanGloss, resumeBatch, type KanjiMarks, type KanjiReadings, type KoreanGlosses, type Mark, type MarkFilter } from '../lib/joyo';
@@ -71,14 +72,13 @@ type DetailProps = {
   korean: Resource<KoreanGlosses>;
   mark?: Mark;
   locked: boolean;
-  toggle: (mark: Mark) => void;
+  toggle?: (mark: Mark) => void;
   retryReadings: () => void;
   retryOfficial: () => void;
   retryKorean: () => void;
-  step?: { number: number; total: number; previous?: () => void; next?: () => void; finish: () => void };
 };
 
-export default function RailKanji({ account, cloud }: { account?: string; cloud?: SupabaseClient }) {
+export default function RailKanji({ account, cloud, onFocus }: { account?: string; cloud?: SupabaseClient; onFocus: (focus: boolean) => void }) {
   const { prefs: { kanjiSize } } = useStudySettings();
   const keys = useMemo(() => kanjiKeys(account), [account]);
   const [marks, setMarks] = useState<KanjiMarks>({});
@@ -95,17 +95,19 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<MarkFilter>('all');
   const [glyph, setGlyph] = useState('');
-  const [recall, setRecall] = useState<{ queue: readonly RecallItem[]; remaining?: number; withoutExamples?: number }>();
+  const [drafts, setDrafts] = useState<Partial<Record<KanjiMode, KanjiLesson>>>({});
+  const [openMode, setOpenMode] = useState<KanjiMode>();
+  const run = openMode ? drafts[openMode] : undefined;
+  const activeGlyph = run?.glyphs[run.index];
   const [announcement, setAnnouncement] = useState('');
-  const [dictionary, retryReadings] = useResource(fetchReadings, Boolean(glyph) || mode === 'lookup');
-  const [official, retryOfficial] = useResource(fetchOfficial, Boolean(glyph) || mode === 'lookup');
+  const [dictionary, retryReadings] = useResource(fetchReadings, Boolean(glyph || activeGlyph) || mode === 'lookup');
+  const [official, retryOfficial] = useResource(fetchOfficial, Boolean(glyph || activeGlyph) || mode === 'lookup');
   const [korean, retryKorean] = useResource(fetchKorean);
   const modal = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const invoker = useRef<HTMLButtonElement>(null);
   const lookupHeading = useRef<HTMLHeadingElement>(null);
   const progressTitle = useId();
-  const [studyDialog, setStudyDialog] = useState(false);
 
   useEffect(() => {
     const refresh = () => setMarks(loadKanjiMarks(window.localStorage, keys, officialIndex));
@@ -114,6 +116,7 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
       const savedStage = window.localStorage.getItem(keys.stage);
       const previous = parseCursor(window.localStorage.getItem(keys.cursor));
       setCursor(previous);
+      setDrafts(Object.fromEntries((['study', 'review', 'single'] as const).map(mode => [mode, readKanjiLesson(window.localStorage.getItem(keys.lesson + mode), mode, officialIndex)])));
       if (savedStage !== null && /^[0-6]$/.test(savedStage)) setStage(Number(savedStage));
       else if (previous) setStage(previous.stage);
       setAccessible(true);
@@ -274,17 +277,80 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
     }
   }
 
-  const recallPlan = useMemo(() => counts.review ? reviewReadingPlan(stageOrder, marks, wordExamples(), kanjiSize) : undefined,
-    [counts.review, marks, kanjiSize]);
-  const glyphExamples = glyph ? wordExamples().get(glyph) : undefined;
+  const reviewGlyphs = useMemo(() => stageOrder.filter(char => marks[char] === 'review'), [marks]);
+  const reviewLength = drafts.review?.glyphs.length ?? Math.min(reviewGlyphs.length, kanjiSize);
+  const pendingStudy = drafts.study?.stage === stage && (!selection ||
+    kanjiPageFor(stageGlyphs, drafts.study.glyphs[drafts.study.index], kanjiSize) === studyPage) ? drafts.study : undefined;
+  const continueGlyph = pendingStudy?.glyphs[pendingStudy.index] ?? activeCursor?.glyph;
 
-  function beginRecall(queue: readonly RecallItem[], trigger: HTMLButtonElement, remaining?: number, withoutExamples?: number) {
-    if (!accessible || !queue.length) return;
-    // From inside the detail dialog keep its original focus target.
-    if (!modal.current?.open) invoker.current = trigger;
-    setAnnouncement('');
-    setRecall({ queue, remaining, withoutExamples });
-    if (!modal.current?.open) modal.current?.showModal();
+  function saveCursor(next: Cursor) {
+    if (cursor?.stage === next.stage && cursor.page === next.page && cursor.glyph === next.glyph) return true;
+    try {
+      window.localStorage.setItem(keys.cursor, JSON.stringify(next));
+      setCursor(next);
+      return queue({ cursor: next });
+    } catch {
+      setStorageError('이어 볼 한자를 저장하지 못했어요.');
+      return false;
+    }
+  }
+
+  function persistLesson(next: KanjiLesson) {
+    try { window.localStorage.setItem(keys.lesson + next.mode, JSON.stringify(next)); }
+    catch { setStorageError('이어갈 학습을 이 브라우저에 저장하지 못했어요. 저장 설정을 확인해 주세요.'); return false; }
+    setDrafts(current => ({ ...current, [next.mode]: next }));
+    if (next.mode === 'study' && next.index !== run?.index) {
+      const nextGlyph = next.glyphs[next.index];
+      if (!saveCursor({ stage: next.stage, page: next.page, glyph: nextGlyph }))
+        setStorageError('학습은 이 기기에 저장됐어요. 계정의 이어 보기 위치는 저장하지 못했어요.');
+    }
+    if (next.index !== run?.index || next.phase !== run?.phase) window.scrollTo(0, 0);
+    return true;
+  }
+
+  function openLesson(next: KanjiLesson) {
+    if (!accessible || !next.glyphs.length || !persistLesson(next)) return;
+    if (modal.current?.open) closeGlyph();
+    setOpenMode(next.mode);
+    onFocus(true);
+  }
+
+  function startBatch() {
+    const start = Math.max(0, stepGlyphs.indexOf(continueGlyph ?? first));
+    openLesson(pendingStudy ?? startKanjiLesson({ mode: 'study', stage, page: studyPage, size: kanjiSize, glyphs: stepGlyphs }, start));
+  }
+
+  function startMarkedReview() {
+    openLesson(drafts.review ?? startKanjiLesson({ mode: 'review', stage, page: 0, size: kanjiSize,
+      glyphs: reviewGlyphs.slice(0, kanjiSize), remaining: Math.max(0, reviewGlyphs.length - kanjiSize) }));
+  }
+
+  function startSingle(char: string) {
+    const previous = drafts.single;
+    openLesson(previous?.glyphs[0] === char ? previous : startKanjiLesson({ mode: 'single', stage, page: 0, size: 1, glyphs: [char] }, 0, 'question'));
+  }
+
+  function closeLesson() {
+    if (!run) return;
+    if (run.phase === 'result') {
+      try {
+        window.localStorage.removeItem(keys.lesson + run.mode);
+        setDrafts(current => ({ ...current, [run.mode]: undefined }));
+        if (run.mode === 'study') {
+          const group = stages[run.stage].glyphs;
+          const nextGlyph = group[group.indexOf(run.glyphs.at(-1)!) + 1];
+          if (nextGlyph) saveCursor({ stage: run.stage, page: kanjiPageFor(group, nextGlyph, kanjiSize) ?? 0, glyph: nextGlyph });
+          setSelection(undefined);
+        }
+      } catch { setStorageError('이 브라우저에 학습 완료 상태를 저장하지 못했어요.'); }
+    }
+    setOpenMode(undefined);
+    onFocus(false);
+    window.scrollTo(0, 0);
+    window.requestAnimationFrame(() => {
+      if (run.mode === 'single' && mode === 'lookup') search.current?.focus({ preventScroll: true });
+      else document.querySelector<HTMLButtonElement>(run.mode === 'review' ? '.joyo-review-start' : '.joyo-plan .app-primary')?.focus({ preventScroll: true });
+    });
   }
 
   function selectStage(next: number) {
@@ -298,28 +364,15 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
     catch { setStorageError('선택한 학습 단계를 저장하지 못했어요.'); }
   }
 
-  function openGlyph(next: string, study?: { stage: number; page: number }, trigger?: HTMLButtonElement) {
+  function openGlyph(next: string, trigger?: HTMLButtonElement) {
     if (trigger) invoker.current = trigger;
     setGlyph(next);
-    setRecall(undefined);
     setAnnouncement('');
-    setStudyDialog(Boolean(study));
-    if (study) {
-      const latest = { ...study, glyph: next };
-      setSelection({ page: study.page, size: kanjiSize });
-      setCursor(latest);
-      try {
-        window.localStorage.setItem(keys.cursor, JSON.stringify(latest));
-        setStorageError(queue({ cursor: latest }) ? '' : '이 기기에만 저장됐어요. 계정으로 보낼 변경을 기록하지 못했어요.');
-      }
-      catch { setStorageError('이어 볼 한자를 저장하지 못했어요.'); }
-    }
     if (!modal.current?.open) modal.current?.showModal();
   }
 
   function closeGlyph() {
     setGlyph('');
-    setRecall(undefined);
     modal.current?.close();
   }
 
@@ -336,25 +389,24 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
     const note = showGloss && glosses[char]?.usage === 'japanese-reference';
     return <li key={char}><button className="kanji-tile" type="button" data-mark={marks[char]} data-glyph={char}
       aria-haspopup="dialog" aria-label={[char, gloss, note && '일본 한자 참고', marks[char] && labels[marks[char]]].filter(Boolean).join(' · ')}
-      onClick={event => openGlyph(char, undefined, event.currentTarget)}>
+      onClick={event => openGlyph(char, event.currentTarget)}>
       <b lang="ja">{char}</b>
       {gloss && <small>{gloss}{note && <em> 참고</em>}</small>}
       {marks[char] && <RailIcon name={marks[char] === 'seen' ? 'check' : 'repeat'} />}
     </button></li>;
   }
 
-  const number = stepGlyphs.indexOf(glyph);
-  const step: DetailProps['step'] = studyDialog && number !== -1 ? {
-    number: number + 1, total: stepGlyphs.length,
-    previous: number > 0 ? () => openGlyph(stepGlyphs[number - 1], { stage, page: studyPage }) : undefined,
-    next: number + 1 < stepGlyphs.length ? () => openGlyph(stepGlyphs[number + 1], { stage, page: studyPage }) : undefined,
-    finish: closeGlyph,
-  } : undefined;
-
   const syncException = syncIssue && <p className={syncStyles.exception} role="status">
     <span>{syncIssue === 'queued' ? '이 기기에 저장됨 · 연결되면 동기화' : '계정의 한자 진도를 불러오지 못했어요.'}</span>
     <button type="button" className="app-text-btn" onClick={() => syncNow.current(true)}>다시 연결하기</button>
   </p>;
+
+  const resourceProps = { dictionary, official, korean, retryReadings, retryOfficial, retryKorean };
+  if (run && activeGlyph) return <KanjiLessonScreen run={run} label={run.mode === 'review' ? '다시 볼 한자' : run.mode === 'single' ? '한자 읽기' : stages[run.stage].label}
+    cards={wordExamples().get(activeGlyph) ?? []}
+    studyCard={<KanjiPanel key={activeGlyph} glyph={activeGlyph} locked={false} {...resourceProps} />}
+    notices={<>{syncException}{storageError && <p role="status" className="kanji-load-note">{storageError}</p>}</>}
+    update={persistLesson} saveMark={(char, mark) => saveMark(char, () => mark)} close={closeLesson} />;
 
   return <div className="rail-kanji">
     <header className="view-intro workspace-intro">
@@ -363,7 +415,7 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
     </header>
     {storageError && <p role="status" className="kanji-load-note">{storageError}</p>}
 
-    {!glyph && !recall && syncException}
+    {!glyph && syncException}
 
     {mode === 'study' ? <>
       <section className="app-sheet joyo-plan" aria-labelledby={progressTitle}>
@@ -381,9 +433,10 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
           <h2>{studyPage === 0 ? '첫 묶음' : `${studyPage + 1}번째 묶음`}</h2>
           <span>{studyPage * kanjiSize + 1}–{studyPage * kanjiSize + stepGlyphs.length}번째 · {stepGlyphs.length}자</span>
         </div>
-        <button type="button" className="app-primary" onClick={event => openGlyph(activeCursor?.glyph ?? first, { stage, page: studyPage }, event.currentTarget)}>
-          {activeCursor ? '이어서 공부하기' : '이 묶음 공부하기'}{activeCursor && <b lang="ja">{activeCursor.glyph}</b>} <RailIcon name="arrow" />
+        <button type="button" className="app-primary" onClick={startBatch} disabled={!accessible}>
+          {continueGlyph ? '이어서 공부하기' : '이 묶음 공부하기'}{continueGlyph && <b lang="ja">{continueGlyph}</b>} <RailIcon name="arrow" />
         </button>
+        {pendingStudy && pendingStudy.size !== kanjiSize && <p className="kanji-load-note">진행 중인 묶음은 기존 {pendingStudy.glyphs.length}자로 이어져요.</p>}
         <div className="joyo-page-controls">
           <button className="app-text-btn" type="button" disabled={studyPage < 1} onClick={() => setSelection({ page: studyPage - 1, size: kanjiSize })}>이전 묶음</button>
           <span>{studyPage + 1} / {pages}</span>
@@ -393,13 +446,15 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
       <div className="joyo-shortcuts">
         {!!counts.seen && <button className="simple-row-action" type="button" onClick={() => lookup('seen')}><span>공부한 한자 <b>{counts.seen}자</b></span><RailIcon name="check" /></button>}
         {!!counts.review && <button className="simple-row-action" type="button" onClick={() => lookup('review')}><span>다시 볼 한자 <b>{counts.review}자</b></span><RailIcon name="repeat" /></button>}
-        {recallPlan && recallPlan.queue.length > 0 && <button className="simple-row-action joyo-review-start" type="button"
-          onClick={event => beginRecall(recallPlan.queue, event.currentTarget, recallPlan.remaining, recallPlan.withoutExamples)}>
-          <span>다시 볼 한자만 시작 <b>{recallPlan.queue.length}자</b></span><RailIcon name="repeat" />
+        {reviewLength > 0 && <button className="simple-row-action joyo-review-start" type="button" onClick={startMarkedReview} disabled={!accessible}>
+          <span>{drafts.review ? '다시 볼 한자 이어서' : '다시 볼 한자만 시작'} <b>{reviewLength}자</b></span><RailIcon name="repeat" />
         </button>}
-        {cursor && !activeCursor && <button className="simple-row-action" type="button" onClick={event => {
+        {cursor && !continueGlyph && <button className="simple-row-action" type="button" onClick={() => {
           selectStage(cursor.stage);
-          openGlyph(cursor.glyph, { stage: cursor.stage, page: kanjiPageFor(stages[cursor.stage].glyphs, cursor.glyph, kanjiSize) ?? 0 }, event.currentTarget);
+          const group = stages[cursor.stage].glyphs;
+          const page = kanjiPageFor(group, cursor.glyph, kanjiSize) ?? 0;
+          const glyphs = group.slice(page * kanjiSize, (page + 1) * kanjiSize);
+          openLesson(drafts.study?.stage === cursor.stage ? drafts.study : startKanjiLesson({ mode: 'study', stage: cursor.stage, page, size: kanjiSize, glyphs }, glyphs.indexOf(cursor.glyph)));
         }}><span>마지막으로 본 한자 <b lang="ja">{cursor.glyph}</b></span><RailIcon name="arrow" /></button>}
         <button className="simple-row-action" type="button" onClick={() => lookup()}><span>전체 목록 · 한자 검색</span><RailIcon name="search" /></button>
       </div>
@@ -422,12 +477,10 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
         <button className="app-text-btn" type="button" onClick={() => setMode('study')}>학습으로 돌아가기</button>
       </div>
       <section className="app-sheet kanji-shelf" aria-label="상용한자 찾아보기">
-        {filter === 'review' && !query.trim() && recallPlan && <div className="joyo-review-intro">
-          {recallPlan.queue.length > 0 && <button className="app-primary" type="button"
-            onClick={event => beginRecall(recallPlan.queue, event.currentTarget, recallPlan.remaining, recallPlan.withoutExamples)}>
-            다시 볼 한자만 시작 · {recallPlan.queue.length}자
-          </button>}
-          {recallPlan.withoutExamples > 0 && <p>단어장에 연결된 단어가 없는 {recallPlan.withoutExamples}자는 목록에서 직접 확인할 수 있어요.</p>}
+        {filter === 'review' && !query.trim() && reviewLength > 0 && <div className="joyo-review-intro">
+          <button className="app-primary joyo-review-start" type="button" onClick={startMarkedReview} disabled={!accessible}>
+            {drafts.review ? '다시 볼 한자 이어서' : '다시 볼 한자만 시작'} · {reviewLength}자
+          </button>
         </div>}
         <div className="shelf-tools">
           <label htmlFor="joyo-query"><RailIcon name="search" /><span className="visually-hidden">한자, 일본어 읽기 또는 한국어 훈·음 검색</span></label>
@@ -457,30 +510,22 @@ export default function RailKanji({ account, cloud }: { account?: string; cloud?
       </section>
     </>}
 
-    <dialog className="kanji-dialog" aria-label={recall ? "한자 읽기 연습" : "한자 상세"} ref={modal} onClose={() => {
+    <dialog className="kanji-dialog" aria-label="한자 상세" ref={modal} onClose={() => {
       if (modal.current?.open) return;
       setGlyph('');
-      setRecall(undefined);
       if (invoker.current?.isConnected) invoker.current.focus({ preventScroll: true });
       else search.current?.focus({ preventScroll: true });
     }} onClick={event => { if (event.currentTarget === event.target) closeGlyph(); }}>
       <div className="kanji-dialog-in">
         <div className="kanji-dialog-top">
-          <span>{recall ? '한자 학습' : studyDialog ? stages[stage].label : '상용한자'}</span><button className="settings-trigger" type="button" aria-label="한자 상세 닫기" onClick={closeGlyph}><RailIcon name="close" /></button>
+          <span>상용한자</span><button className="settings-trigger" type="button" aria-label="한자 상세 닫기" onClick={closeGlyph}><RailIcon name="close" /></button>
         </div>
-        {recall ? <KanjiRecall session={recall} save={(target, mark) => saveMark(target, () => mark)} close={closeGlyph} /> : <>
-        {glyph && <KanjiPanel key={glyph} glyph={glyph} dictionary={dictionary} official={official} korean={korean}
-          mark={marks[glyph]} locked={!accessible} toggle={mark => void saveMark(glyph, current => current === mark ? undefined : mark)} retryReadings={retryReadings} retryOfficial={retryOfficial} retryKorean={retryKorean} />}
-        {glyph && glyphExamples && <button className="app-primary joyo-recall-start" type="button" disabled={!accessible}
-          onClick={event => beginRecall([{ glyph, cards: glyphExamples }], event.currentTarget)}>단어로 읽기 연습</button>}
-        {step && <div className="joyo-page-controls joyo-detail-nav">
-      <button className="app-text-btn" type="button" disabled={!step.previous} onClick={step.previous}>이전 한자</button>
-      <span aria-live="polite">{step.number} / {step.total}</span>
-      <button className="app-text-btn" type="button" onClick={step.next ?? step.finish}>{step.next ? '다음 한자' : '묶음으로 돌아가기'}</button>
-    </div>}
-        </>}
+        {glyph && <KanjiPanel key={glyph} glyph={glyph} {...resourceProps}
+          mark={marks[glyph]} locked={!accessible} toggle={mark => void saveMark(glyph, current => current === mark ? undefined : mark)} />}
+        {glyph && wordExamples().has(glyph) && <button className="app-primary joyo-recall-start" type="button" disabled={!accessible}
+          onClick={() => startSingle(glyph)}>{drafts.single?.glyphs[0] === glyph ? '읽기 테스트 이어서' : '단어로 읽기 연습'}</button>}
         <span className="visually-hidden" role="status">{announcement}</span>
-        {(glyph || recall) && syncException}
+        {glyph && syncException}
         {storageError && <p role="status" className="kanji-load-note">{storageError}</p>}
       </div>
     </dialog>
@@ -528,11 +573,11 @@ function KanjiPanel({ glyph, dictionary, official, korean, mark, locked, toggle,
         </details>}
       </div>
     </div>
-    <div className="kanji-mark" role="group" aria-label="이 한자 학습 상태">
+    {toggle && <div className="kanji-mark" role="group" aria-label="이 한자 학습 상태">
       {markOptions.map(status => <button key={status} type="button" disabled={locked} aria-pressed={mark === status} onClick={() => toggle(status)}>
         <RailIcon name={status === 'seen' ? 'check' : 'repeat'} />{labels[status]}{mark === status && <span className="visually-hidden"> (선택 해제할 수 있음)</span>}
       </button>)}
-    </div>
+    </div>}
     <section className="joyo-strokes" aria-label="획순">
       <div className="section-split"><h3>획순</h3>{total > 0 && <b>그림 기준 {total}획</b>}</div>
       {diagram && total > 0 ? <StrokeOrder glyph={glyph} diagram={diagram} />

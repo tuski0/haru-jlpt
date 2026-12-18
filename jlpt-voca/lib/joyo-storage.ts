@@ -11,6 +11,7 @@ export function kanjiKeys(account?: string) {
     prefix: `haru-jlpt-kanji-mark-v2:${encodeURIComponent(scope)}:`,
     cursor: `haru-jlpt-kanji-resume-v1:${encodeURIComponent(scope)}`,
     stage: `haru-jlpt-kanji-stage-v1:${encodeURIComponent(scope)}`,
+    lesson: `haru-jlpt-kanji-lesson-v1:${encodeURIComponent(scope)}:`,
   };
 }
 

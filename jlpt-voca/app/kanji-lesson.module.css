@@ -1,0 +1,20 @@
+.screen { --kanji-accent: #1d7165; }
+.screen :global(.lesson-top) :global(.rail-meter) i:global(.filled) { background: var(--kanji-accent); }
+.screen :global(.lesson-type) { color: #155d53; background: #e7f4ef; }
+.screen :global(.lesson-top) strong { font-variant-numeric: tabular-nums; }
+.card.card { max-height: none; display: block; flex: 1 0 auto; justify-content: initial; padding: 17px clamp(15px, 4vw, 26px); min-height: 0; overflow: visible; }
+.stageTitle { margin: 0 0 11px; color: var(--kanji-accent); font-size: 15px; }
+.stageTitle span { color: var(--muted); font-weight: 600; }
+.prompt.prompt { display: flex; flex-direction: column; justify-content: flex-start; text-align: center; }
+.prompt :global(.lesson-instruction) { margin: 15px auto 0; }
+.prompt :global(.joyo-recall-word) { align-self: center; width: min(100%, 360px); margin: auto 0; font-size: clamp(39px, 12vw, 64px); }
+.prompt :global(.joyo-recall-word) strong { text-decoration: none; }
+.result.result { justify-content: center; align-items: center; text-align: center; }
+.result h1 { margin: 9px 0 0; font-size: clamp(25px, 5vw, 38px); }
+.result p { margin: 6px 0 0; color: var(--muted); }
+.noExample { color: var(--muted); font-size: 14px; margin: 0 0 7px; }
+.feedback { overflow-wrap: anywhere; margin: 0 0 8px; }
+.feedback h2 { font-size: 17px; margin: 0 0 3px; }
+.feedback p { margin: 3px 0; font-size: 14px; }
+.feedback p strong { font-size: 19px; }
+.feedback p span { color: var(--muted); }

@@ -1,4 +1,4 @@
-import { isKanaReading, toHiragana } from './japanese.ts';
+import { isKanaReading, previewReading, toHiragana } from './japanese.ts';
 import type { KanjiMarks, Mark } from './joyo.ts';
 import type { Word } from './vocabulary.ts';
 
@@ -60,7 +60,13 @@ export function reviewReadingPlan(order: readonly string[], marks: KanjiMarks, e
   return { queue: available.slice(0, limit), remaining: Math.max(0, available.length - limit), withoutExamples: pending.length - available.length };
 }
 
-/** A miss keeps the glyph in review; one correct word cannot clear a two-word check. */
+export function gradeKanjiReading(card: ReadingCard, raw: string, romaji: boolean): boolean {
+  const input = raw.trim();
+  const response = romaji ? previewReading(input) : { kana: input, complete: isKanaReading(input) };
+  return response.complete && card.readings.some(reading => toHiragana(reading) === toHiragana(response.kana));
+}
+
+/** The first miss stays in review, even if the next example is correct. */
 export function recallMark(result: 'known' | 'miss', previousMiss: boolean, lastCard: boolean): Mark | undefined {
   if (result === 'miss') return 'review';
   return lastCard && !previousMiss ? 'seen' : undefined;

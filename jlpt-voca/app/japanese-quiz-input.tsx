@@ -14,7 +14,7 @@ const latin = /[a-z]/i;
 const hasLatin = (value: string) => latin.test(value.normalize('NFKC'));
 let spellingIndex: ReturnType<typeof buildSpellingIndex> | undefined;
 
-export function useJapaneseQuizInput(word: Word | undefined | null | false, active: boolean, busy: boolean) {
+export function useJapaneseQuizInput(word: Word | undefined | null | false, active: boolean, busy: boolean, options: { phoneticOnly?: boolean } = {}) {
   const [input, setInput] = useState('');
   const [selectedReading, setSelectedReading] = useState<string>();
   const [mode, setMode] = useState<AnswerMode>('reading');
@@ -33,7 +33,7 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
   const roman = hasLatin(input);
   const draft = prefs.romaji && (reading || (selectedReading === undefined && roman)) ? previewReading(phoneticInput) : undefined;
   const kana = draft?.complete ? draft.kana : !roman && isKanaReading(input) ? input : '';
-  const offer = active && !isComposing && selectedReading === undefined && Boolean(kana);
+  const offer = !options.phoneticOnly && active && !isComposing && selectedReading === undefined && Boolean(kana);
   const spellings = offer ? lookupSpellings(spellingIndex ??= buildSpellingIndex(catalog.words), kana)
     .filter(form => form !== kana && form !== input) : [];
   const ready = !isComposing && Boolean(input.trim()) &&
