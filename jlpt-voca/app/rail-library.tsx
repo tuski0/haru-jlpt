@@ -9,6 +9,7 @@ import { useStudySettings } from './study-settings';
 import { WordIssueLink } from './answer-feedback';
 import SpellingChoices from './spelling-choices';
 import { legacyUrl, RailIcon } from './rail-design';
+import { StationHeading } from './station-heading';
 
 const PAGE_SIZE = 30;
 const normalizeSearch = (value: string) => value
@@ -32,10 +33,11 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
   const reading = draft?.complete ? draft.kana : !draft && !composing && isKanaReading(query) ? query : '';
   const candidates = prefs.romaji && !selected && reading ? lookupSpellings(index, reading).filter(form => form !== query && form !== reading) : [];
   function changeQuery(value: string, picked = false) {
-    setSelected(picked); setQuery(value); setVisible(PAGE_SIZE); setRevealed(undefined);
+    setSelected(picked); setQuery(value); setPage(0); setRevealed(undefined);
   }
   const [filter, setFilter] = useState<(typeof filters)[number]['id']>('all');
-  const [visible, setVisible] = useState(PAGE_SIZE);
+  const [page, setPage] = useState(0);
+  const listHeading = useRef<HTMLDivElement>(null);
   const [hideMeanings, setHideMeanings] = useState(false);
   const [revealed, setRevealed] = useState<string>();
   const needle = normalizeSearch(query);
@@ -51,13 +53,28 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
       });
   }), [filter, needle, kanaNeedle, progress, words]);
 
-  return <div className="rail-library">
-    <header className="view-intro workspace-intro">
-      <span className="workspace-label">{level} · {words.length.toLocaleString('ko-KR')}개</span>
-      <div className="section-split"><h1>단어장</h1>
-        <button type="button" className="app-text-btn" onClick={onBatch}>30개 묶음 학습 <RailIcon name="arrow" /></button>
-      </div>
-    </header>
+  const pages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pages - 1);
+  const startIndex = currentPage * PAGE_SIZE;
+  const counts = useMemo(() => {
+    const result = { all: words.length, learned: 0, difficult: 0 };
+    for (const word of words) {
+      if (progress.daily?.cards[word.id] || progress.learned[word.id]) result.learned++;
+      if (progress.daily?.cards[word.id]?.marked || progress.difficult[word.id]) result.difficult++;
+    }
+    return result;
+  }, [words, progress]);
+  function turnPage(next: number) {
+    setPage(next); setRevealed(undefined);
+    requestAnimationFrame(() => listHeading.current?.focus());
+  }
+  return <div className="rail-library station-workspace">
+    <StationHeading number="03" name={`${level} · ${words.length.toLocaleString('ko-KR')}개`} title="단어장">
+      <button type="button" className="shelf-batch-shortcut" onClick={onBatch}>
+        <span><RailIcon name="layers" />30개 묶음 학습</span>
+        <strong>{progress.phase !== 'home' ? '학습 이어가기' : '묶음별로 보기'} <RailIcon name="arrow" /></strong>
+      </button>
+    </StationHeading>
     <section className="app-sheet word-shelf" aria-label="단어 검색과 목록">
       <div className="shelf-tools">
         <label htmlFor="rail-word-search"><RailIcon name="search" /><span className="visually-hidden">단어 검색</span></label>
@@ -73,18 +90,24 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
       }} />
       <div className="filter-chips" role="group" aria-label="학습 상태">
         {filters.map(item => <button type="button" key={item.id} aria-pressed={filter === item.id} onClick={() => {
-          setRevealed(undefined); setFilter(item.id); setVisible(PAGE_SIZE);
-        }}>{item.label}</button>)}
+          setRevealed(undefined); setFilter(item.id); setPage(0);
+        }}>{item.label}<span className="filter-tally">{counts[item.id].toLocaleString('ko-KR')}</span></button>)}
       </div>
-      <div className="section-split shelf-summary">
-        <div className="shelf-count" role="status">{results.length.toLocaleString('ko-KR')}개 {needle ? '검색 결과' : '단어'}</div>
+      <div className="section-split shelf-summary" ref={listHeading} tabIndex={-1}>
+        <div className="shelf-ranges">
+          <div className="shelf-count" role="status">{results.length.toLocaleString('ko-KR')}개 {needle ? '검색 결과' : '단어'}</div>
+          {pages > 1 && <label><span className="visually-hidden">단어 목록 범위</span><select value={currentPage} onChange={event => turnPage(Number(event.target.value))}>
+            {Array.from({ length: pages }, (_, n) => <option key={n} value={n}>{n * PAGE_SIZE + 1}–{Math.min((n + 1) * PAGE_SIZE, results.length)}번째</option>)}
+          </select></label>}
+        </div>
         <button className="app-text-btn" type="button" aria-pressed={hideMeanings} onClick={() => {
           setRevealed(undefined); setHideMeanings(!hideMeanings);
         }}>{hideMeanings ? '뜻 모두 보기' : '뜻 가리기'}</button>
       </div>
       {results.length ? <ul className="new-shelf-list" aria-label="단어 목록">
-        {results.slice(0, visible).map(word => <li className="shelf-row shelf-word" key={word.id}>
-          <div><strong lang="ja">{word.w}</strong>{word.r !== word.w && <small lang="ja">{word.r}</small>}</div>
+        {results.slice(startIndex, startIndex + PAGE_SIZE).map(word => <li className="shelf-row shelf-word" key={word.id}>
+          <div><strong lang="ja">{word.w}</strong>{word.r !== word.w && <small lang="ja">{word.r}</small>}
+            {(progress.difficult[word.id] || progress.daily?.cards[word.id]?.marked) && <em className="shelf-word-flag">어려운 단어</em>}</div>
           {hideMeanings ? <button className="meaning-mask" type="button" aria-expanded={revealed === word.id}
             aria-label={revealed === word.id ? word.ko + ' · 다시 가리기' : word.w + ' 뜻 보기'}
             onClick={() => setRevealed(revealed === word.id ? undefined : word.id)}>{revealed === word.id ? word.ko : '뜻 보기'}</button>
@@ -92,7 +115,11 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
         </li>)}
       </ul> : <p className="shelf-empty">{needle ? '검색 결과가 없어요. 다른 단어나 읽기로 찾아보세요.' : '이 조건에 해당하는 단어가 아직 없어요.'}</p>}
       {needle && results.length === 1 && <WordIssueLink word={results[0]} />}
-      {visible < results.length && <button type="button" className="rail-secondary shelf-more" onClick={() => setVisible(n => n + PAGE_SIZE)}>단어 더 보기</button>}
+      {pages > 1 && <nav className="shelf-pagination" aria-label="단어 목록 페이지">
+        <button type="button" disabled={!currentPage} onClick={() => turnPage(currentPage - 1)}>이전</button>
+        <span aria-live="polite">{currentPage + 1} / {pages}</span>
+        <button type="button" disabled={currentPage + 1 >= pages} onClick={() => turnPage(currentPage + 1)}>다음</button>
+      </nav>}
     </section>
     <div className="shelf-extras">
       <a href={legacyUrl} target="_blank" rel="noopener noreferrer">기존 단어장</a></div>
@@ -111,7 +138,7 @@ export function RailHistory({ level, words, progress, back }: { level: Level; wo
   const seen = words.filter(word => cards[word.id] || progress.learned[word.id]).length;
   const mastered = words.filter(word => (cards[word.id]?.step ?? 0) >= MASTERY_STEP).length;
   const streak = dailyStreak(progress, localDay());
-  return <div className="rail-history">
+  return <div className="rail-history station-workspace">
     <header className="view-intro">
       <button className="app-text-btn" onClick={back} type="button">← 마이페이지로 돌아가기</button>
       <span>{level} · 학습 현황</span>

@@ -1,0 +1,145 @@
+/* Ticket stock, wayfinding colours and timetable rhythm. Keep selectors below
+   the active-lesson boundary so controls never move the native/flick keyboard. */
+.station-workspace, .rail-kanji {
+  --ink: #192d37; --muted: #52616a; --line: #d5dfda; --paper: #fffdf8;
+  --route: #166048; --route-tint: #e8f2eb; --route-edge: #aac7b9;
+  --violet: var(--route); --violet-dark: var(--route); --lavender: var(--route-tint);
+  color: var(--ink);
+}
+.rail-test.station-workspace { --route: #125675; --route-tint: #eaf3f7; --route-edge: #a8c9d8; }
+.rail-profile.station-workspace, .rail-history.station-workspace {
+  --route: #903c1e; --route-tint: #fbefde; --route-edge: #dabb9c;
+}
+.station-workspace .station-heading, .rail-kanji > .view-intro {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 0 20px;
+}
+.station-heading .station-line, .rail-kanji > .view-intro > span {
+  display: inline-flex; align-items: center; gap: 8px; margin: 0 0 5px;
+  font-size: 13px; font-weight: 730; line-height: 1.5; color: var(--route);
+}
+.station-line i, .rail-kanji > .view-intro > span::before {
+  display: inline-grid; place-items: center; font: 750 11px/1.4 ui-monospace, monospace;
+  min-width: 28px; padding: 1px 5px; border: 1px solid var(--route); border-radius: 10px;
+}
+.station-heading h1, .rail-kanji > .view-intro h1 { color: var(--ink); font-size: clamp(30px, 4.4vw, 40px); line-height: 1.13; }
+.station-heading .station-heading-copy > p { margin: 7px 0 0; font-size: 15px; }
+.station-workspace .app-sheet, .rail-kanji .app-sheet {
+  border: 1px solid var(--line); background: #fff; border-radius: 17px; padding: clamp(16px, 3vw, 24px);
+}
+.station-workspace .station-sign {
+  display: inline-flex; align-items: center; gap: 7px; margin: 0 0 9px;
+  color: var(--route); font-size: 13px; font-weight: 760; line-height: 1.25;
+}
+.station-sign .rail-icon { width: 17px; height: 17px; }
+.station-workspace :is(.app-primary, .simple-row-action), .rail-kanji :is(.app-primary, .simple-row-action) {
+  border-radius: 12px;
+}
+.station-workspace .app-primary:not(:disabled), .rail-kanji .app-primary:not(:disabled) {
+  color: #fff; background: var(--route); box-shadow: none;
+}
+.station-workspace .app-primary:not(:disabled):hover, .rail-kanji .app-primary:not(:disabled):hover { filter: brightness(.91); }
+.station-workspace :is(button, input, select, summary, a):focus-visible, .rail-kanji :is(button, select, input, summary):focus-visible {
+  outline: 3px solid #166d9a; outline-offset: 2px;
+}
+.station-workspace .simple-row-action, .rail-kanji .joyo-shortcuts .simple-row-action {
+  background: white; border-color: var(--line); color: var(--route); min-height: 48px;
+}
+.station-workspace .simple-row-action:hover, .rail-kanji .joyo-shortcuts .simple-row-action:hover { background: var(--route-tint); }
+.rail-test .pass-card, .rail-profile .profile-streak, .rail-kanji .joyo-plan {
+  background: linear-gradient(105deg, var(--route-tint) 0%, #fffdf8 85%);
+  border-color: var(--route-edge); border-top: 5px solid var(--route);
+}
+.rail-test .pass-card > h2, .rail-test .pass-card .section-split h2, .rail-test .test-recap h2 {
+  font-size: clamp(21px, 3vw, 27px); line-height: 1.3; margin: 0;
+}
+.rail-test .test-setup > p { color: var(--muted); max-width: 43ch; }
+.rail-test .pass-card .app-primary { min-height: 51px; }
+.rail-test .pass-card details.test-other-scopes { border-top: 1px dashed var(--route-edge); padding-top: 7px; margin-top: 18px; }
+.rail-test .pass-card details.test-other-scopes > summary {
+  list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 44px;
+  color: var(--route); font-weight: 700; cursor: pointer;
+}
+.rail-test .test-other-scopes summary::-webkit-details-marker { display: none; }
+.rail-test .test-other-scopes summary svg { width: 18px; transition: rotate .14s ease; }
+.rail-test .test-other-scopes[open] summary svg { rotate: 180deg; }
+.rail-test .test-setup .choice-grid button[aria-pressed=true] {
+  background: white; box-shadow: inset 0 0 0 1px var(--route); color: var(--route); border-color: var(--route);
+}
+.rail-test .test-setup .choice-grid button:disabled { color: #656d75; background: #f5f6f5; }
+.rail-test .rail-meter i.filled, .rail-test .rail-meter-continuous { background: var(--route); }
+.rail-test .rail-meter i.current { background: var(--route-edge); }
+.rail-test .learn-note { text-align: center; }
+.rail-library .station-heading .shelf-batch-shortcut {
+  display: grid; gap: 2px; min-height: 52px; text-align: left; padding: 8px 12px; flex-shrink: 0;
+  border: 1px solid var(--route-edge); border-radius: 11px; background: var(--route-tint); color: var(--route);
+}
+.shelf-batch-shortcut span, .shelf-batch-shortcut strong { display: flex; align-items: center; gap: 5px; }
+.shelf-batch-shortcut span { font-size: 12px; font-weight: 600; }
+.shelf-batch-shortcut strong { font-size: 14px; }
+.rail-library .shelf-tools, .rail-kanji .shelf-tools {
+  border: 1px solid var(--route-edge); border-radius: 12px; background: #f8faf8;
+}
+.rail-library .shelf-tools:focus-within, .rail-kanji .shelf-tools:focus-within { outline: 2px solid var(--route); outline-offset: 1px; }
+.rail-library .shelf-tools input:focus-visible, .rail-kanji .shelf-tools input:focus-visible { outline: 0; }
+.rail-library .filter-chips { display:flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 4px; }
+.rail-library .filter-chips button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 5px 12px;
+  background: white; border-color: var(--line); border-radius: 22px; color: var(--muted); font-size: 14px;
+}
+.rail-library .filter-chips button[aria-pressed=true], .rail-kanji .kanji-filters [aria-pressed=true] { color: var(--route); background: var(--route-tint); border-color: var(--route-edge); }
+.filter-tally { font: 600 11px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.rail-library .shelf-summary { scroll-margin-top: 14px; }
+.rail-library .shelf-word, .rail-test .shelf-word { min-height: 62px; border-color: #e5eae5; }
+.rail-library .shelf-word > span { max-width: 57%; color: var(--ink); }
+.rail-library .shelf-pagination { display:flex; align-items:center; justify-content:space-between; gap:6px; padding-top: 10px; border-top:1px solid var(--line); }
+.shelf-pagination :is(button, select) { min-height: 44px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 9px; color: var(--route); font-weight:650; background: white; }
+.shelf-pagination button:disabled { color: #58646a; background: #f3f4f1; opacity:.7; }
+.shelf-pagination select { font-size: 14px; }
+.rail-profile .profile-streak .pass-streak-title { color: var(--ink); margin: 0; line-height: 1.25; font-size: clamp(20px, 3.6vw, 28px); }
+.pass-streak-title strong { color: var(--route); font-size: clamp(48px, 10vw, 66px); letter-spacing: -.065em; margin-right: 3px; }
+.rail-profile .profile-streak > p { margin: 5px 0 16px; }
+.week-caption { display: flex; justify-content: space-between; border-top: 1px dashed var(--route-edge); padding-top: 12px; font-size: 13px; color: var(--muted); }
+.week-caption b { color: var(--route); }
+.rail-profile .streak-week { margin-top: 6px; }
+.rail-profile .streak-week li b { color: #45505a; background: #fffdfa; border: 1px solid #d2d6cd; font-size: 14px; }
+.rail-profile .streak-week li[data-completed=true] b { background: var(--route); border-color: var(--route); color: #fff; }
+.rail-profile .streak-week [aria-current=date] b { outline: 2px solid var(--route); outline-offset: 1px; }
+.rail-profile .profile-menu { padding: 0; }
+.rail-profile .profile-menu .simple-row-action { margin: 0; border: none; background: none; min-height: 76px; padding: 14px 20px; }
+.rail-profile .record-link-copy, .rail-profile .record-link-copy > span { display: flex; }
+.rail-profile .record-link-copy { align-items: center; gap: 12px; color: var(--ink); }
+.rail-profile .record-link-copy > .rail-icon { color: var(--route); }
+.rail-profile .record-link-copy > span { flex-direction: column; align-items: flex-start; }
+.rail-profile .record-link-copy small { margin: 1px 0 0; color: var(--muted); font-weight: 500; }
+.rail-profile .account-note { padding: 0 3px; color: var(--muted); font-size: 13px; }
+.account-note p { margin: 3px 0; }
+.rail-kanji > .view-intro { display: block; }
+.rail-kanji > .view-intro > span::before { content: '04'; }
+.rail-kanji .joyo-stage select { background: white; border-color: var(--route-edge); color: var(--ink); }
+.rail-kanji .joyo-lesson-grid { gap: 5px; }
+.rail-kanji .kanji-tile { border-radius: 9px; }
+.rail-kanji .kanji-tile:not([data-mark]) { border-color: #d5dfda; background: #fffefa; }
+.rail-kanji .kanji-tile:hover { color: var(--route); box-shadow: inset 0 0 0 1px var(--route); }
+.rail-kanji .joyo-lesson-grid .kanji-tile b { font-family: 'Hiragino Mincho ProN','Yu Mincho','Noto Serif CJK JP',serif; font-size: clamp(24px, 4vw, 31px); font-weight: 600; }
+.rail-kanji .kanji-large, .rail-kanji .joyo-recall-word { color: var(--ink); background: var(--route-tint); border-color: var(--route-edge); }
+.rail-kanji .joyo-page-controls button:not(:disabled) { color: var(--route); }
+@media (max-width: 430px) {
+  .station-workspace .station-heading, .rail-kanji > .view-intro { margin-bottom: 14px; }
+  .rail-library .filter-chips { gap: 4px; }
+  .rail-library .filter-chips button { font-size: 13px; padding-inline: 6px; gap: 3px; }
+}
+@media (max-width: 350px) {
+  .rail-library .filter-chips button { font-size: 12px; }
+  .rail-library .filter-tally { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .rail-test .test-other-scopes summary svg { transition: none; } }
+.shelf-ranges { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.shelf-ranges label { display: flex; }
+.rail-library .shelf-ranges select {
+  width: auto; min-height: 44px; max-width: 123px; padding: 3px; border: 0; background-color: transparent;
+  color: var(--route); font-size: 13px; font-weight: 650;
+}
+.shelf-word-flag { display: inline-block; margin-top: 2px; color: #8a391c; font-size: 11px; font-style: normal; }
+.rail-profile .pass-streak-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rail-profile .pass-stamp { width: clamp(62px, 15vw, 84px); height: auto; flex: none; color: #995332; transform: rotate(-9deg); }
+.rail-kanji .joyo-shortcuts { margin-bottom: 12px; }

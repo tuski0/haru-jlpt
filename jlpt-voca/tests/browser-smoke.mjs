@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { questionHint } from '../lib/vocabulary.ts';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -146,6 +146,16 @@ try {
   assert.deepEqual(installability.installabilityErrors, []);
   const viewports = [[320, 640], [390, 844], [430, 932], [681, 800], [768, 800], [1280, 800], [1440, 900]];
   const changeViewport = (width, height) => call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  async function captureWorkspace(name) {
+    if (!process.env.HARU_SCREENSHOTS) return;
+    for (const [width, height] of [[390, 844], [1280, 800]]) {
+      await changeViewport(width, height);
+      await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+      const shot = await call('Page.captureScreenshot', { format: 'png' });
+      await writeFile(join(process.env.HARU_SCREENSHOTS, `${name}-${width}.png`), Buffer.from(shot.data, 'base64'));
+    }
+    await changeViewport(390, 844);
+  }
   async function verifyResponsiveAction(selector) {
     for (const [width, height] of viewports) {
       await changeViewport(width, height);
@@ -622,10 +632,20 @@ try {
   await body('1일 연속 학습');
   await body('오늘의 학습을 마쳤어요.');
   assert.equal(await evaluate("document.querySelectorAll('.streak-week [data-completed=true]').length"), 1);
+  await captureWorkspace('profile');
   await click('단어장');
   await body('뜻 가리기');
   await verifyResponsiveAction('.rail-library header button');
   assert.equal(await evaluate("document.querySelector('.shelf-word strong').innerText"), '会う');
+  await captureWorkspace('wordbook');
+  // Directory navigation should replace 30 rows rather than piling up hundreds.
+  await evaluate("document.querySelector('.shelf-pagination button:last-child').click()");
+  await until('Next word page did not replace the first page', () => evaluate("document.querySelector('.shelf-ranges select').value === '1' && document.querySelector('.shelf-word strong').innerText !== '会う'"));
+  assert.equal(await evaluate("document.querySelectorAll('.shelf-word').length"), 30);
+  await evaluate("document.querySelector('.shelf-ranges select').value='3'; document.querySelector('.shelf-ranges select').dispatchEvent(new Event('change', {bubbles:true}))");
+  await until('Direct word-range jump did not update', () => evaluate("document.querySelector('.shelf-ranges select').value === '3'"));
+  await evaluate("document.querySelector('.shelf-ranges select').value='0'; document.querySelector('.shelf-ranges select').dispatchEvent(new Event('change', {bubbles:true}))");
+  await until('Returning to the first range lost the first word', () => evaluate("document.querySelector('.shelf-word strong').innerText === '会う'"));
   await click('뜻 가리기');
   await click('뜻 보기');
   await body('(사람을) 만나다');
@@ -633,6 +653,7 @@ try {
   await click('뜻 모두 보기');
   await enterTest();
   await body('오늘의 학습에서 본 순서 그대로');
+  await captureWorkspace('typing-test');
   assert.equal(await evaluate("document.body.innerText.includes('타이핑으로 외우기')"), false);
   await click('오늘 배운 단어 테스트');
   const initial = (await readSaved()).quiz;
