@@ -36,3 +36,11 @@ KANJIDIC2, © James William Breen and the Electronic Dictionary Research and Dev
 
 The same KanjiVG release (CC BY-SA 3.0, see above) now covers all 2,136 Jōyō characters and the app's existing vocabulary entries, without changing the bundled reading data used by vocabulary reviews.
 Displayed stroke counts follow the number of strokes in each KanjiVG illustration. Some glyph forms use a different count in dictionaries; the app does not silently substitute these counts.
+
+Elementary-school learning stages: Japan Ministry of Education (MEXT), official Grade-specific Kanji Table (学年別漢字配当表) under the 2017 Elementary School Curriculum Guidelines.
+https://www.mext.go.jp/content/20230120-mxt_kyoiku02-100002604_01.pdf#page=44
+This application extracts individual character assignments, not document wording, images, or typography. The older 1,006-character assignment table below and the official 2017 changes reproduce the six groups (80, 160, 200, 202, 193, 191; total 1,026).
+Base table: https://www.mext.go.jp/a_menu/shotou/cs/1319951.htm
+Amendment changes and grade counts: https://www.mext.go.jp/content/20220606-mxt_kyoiku02-100002607_002.pdf#page=22
+Regenerate with python3 scripts/export-joyo-school.py path/to/1319951.htm.
+The app chooses its own within-grade study order and ten-glyph batches. The other 1,110 Jōyō kanji form an ungraded extension stage. These are not JLPT levels or a government-prescribed order within grades.
