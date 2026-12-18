@@ -191,7 +191,36 @@ try {
   await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [flickStart] });
   await call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...flickStart, y: flickStart.y + 26 }] });
   await until('Flick direction preview missing', () => evaluate("document.querySelector('.flick-down[data-chosen=true]')?.innerText === 'オ'"));
+  const flickAboveKeys = () => evaluate(`(() => {
+    const guide = document.querySelector('.flick-directions');
+    const tray = document.querySelector('.flick-keys');
+    if (!guide || guide.parentElement !== tray) return false;
+    const edge = tray.getBoundingClientRect();
+    const box = guide.getBoundingClientRect();
+    if (box.top < edge.top - 1 || box.bottom > edge.bottom + 1 ||
+        box.left < edge.left - 1 || box.right > edge.right + 1) return false;
+    // It is normally pointer-transparent. Enable hit testing momentarily to measure paint order.
+    guide.style.pointerEvents = 'auto';
+    try {
+      return [...guide.children].filter(node => node.textContent).every(node => {
+        const r = node.getBoundingClientRect();
+        return guide.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+    } finally { guide.style.pointerEvents = ''; }
+  })()`);
+  assert.equal(await flickAboveKeys(), true);
   await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await readValue('アオ');
+  const bottom = await evaluate(`(() => {
+    const node = document.querySelector('[data-kana="ワ"]');
+    node.scrollIntoView({ block: 'nearest' });
+    const r = node.getBoundingClientRect();
+    return {x:r.x+r.width/2, y:r.y+r.height/2};
+  })()`);
+  await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [bottom] });
+  await until('Bottom-row flick guide missing', () => evaluate("document.querySelector('.flick-tap')?.innerText === 'ワ'"));
+  assert.equal(await flickAboveKeys(), true);
+  await call('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
   await readValue('アオ');
   await click('모르겠어요');
   await body('정답을 확인해 보세요.');

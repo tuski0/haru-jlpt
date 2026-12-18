@@ -92,11 +92,12 @@
 .shelf-kana { margin-top: 6px; }
 .word-shelf .spelling-choices { margin-top: 4px; }
 
-.flick-pad .flick-keys { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.flick-pad .flick-keys { position: relative; isolation: isolate; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .flick-keys > button { position: relative; touch-action: none; min-height: 47px; user-select: none; }
 .flick-directions {
-  position: absolute; z-index: 8; pointer-events: none; width: min(112px, 106%); height: 96px;
-  top: 50%; left: 50%; transform: translate(-50%,-50%); display: grid;
+  position: absolute; z-index: 8; pointer-events: none; width: 112px; height: 96px;
+  top: clamp(48px, var(--flick-y), calc(100% - 48px));
+  left: clamp(56px, var(--flick-x), calc(100% - 56px)); transform: translate(-50%,-50%); display: grid;
   grid-template: '. up .' 1fr 'left tap right' 1fr '. down .' 1fr / 1fr 1fr 1fr;
   background: white; border: 1px solid #d9d0ec; border-radius: 11px; padding: 3px;
   box-shadow: 0 5px 12px #322a5533; font-size: 16px;
