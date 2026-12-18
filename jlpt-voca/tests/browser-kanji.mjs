@@ -112,7 +112,10 @@ try {
     return true;
   })()`));
   const mark = glyph => evaluate(`localStorage.getItem(${JSON.stringify('haru-jlpt-kanji-mark-v2:local:' + glyph)})`);
-  const close = () => evaluate("document.querySelector('dialog[open] button[aria-label=\"한자 상세 닫기\"]').click()");
+  const close = async () => {
+    await evaluate("document.querySelector('dialog[open] button[aria-label=\"한자 상세 닫기\"]').click()");;
+    await until('Kanji dialog did not clear', () => evaluate("!document.querySelector('.kanji-dialog h2')"));
+  };
   const modalGlyph = value => until(`Dialog did not display ${value}`, () => evaluate(`document.querySelector('.kanji-dialog[open] h2')?.innerText === ${JSON.stringify(value)}`));
   const cursor = () => evaluate("JSON.parse(localStorage.getItem('haru-jlpt-kanji-resume-v1:local'))");
   const snapshot = async name => {
@@ -126,7 +129,9 @@ try {
   await body('오늘의 학습');
   await openNav('한자');
   await body('첫 묶음');
-  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.kanji-grid button'), el => el.dataset.glyph)"), [...'一二三四五六七八九十']);
+  assert.equal(await evaluate("document.querySelectorAll('.joyo-grade-list .kanji-tile').length"), 30);
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.joyo-grade-list .kanji-tile'), el => el.dataset.glyph).slice(0, 10)"), [...'一二三四五六七八九十']);
+  await body('1–10번째 · 10자');
   assert.equal(await evaluate("document.querySelector('#joyo-query')"), null);
   await until('Korean meaning and sound not displayed during study', () => evaluate("document.querySelector('.joyo-lesson-grid [data-glyph=一] small')?.innerText === '한 일'"));
   await snapshot('joyo-plan');
@@ -168,8 +173,15 @@ try {
   await click('이어서 공부하기'); await modalGlyph('三');
   await close();
   await click('다음 묶음'); await body('2번째 묶음');
-  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.kanji-grid button'), el => el.dataset.glyph)"), [...'日月火水木金土年夕早']);
-  await click('이전 묶음');
+  await body('11–20번째 · 10자');
+  assert.equal(await evaluate("document.querySelector('.joyo-grade-list .kanji-tile').dataset.glyph"), '一');
+  await click('이 묶음 공부하기'); await modalGlyph('日'); await close();
+  await click('다음 목록'); await body('31–60 / 80자');
+  assert.deepEqual(await cursor(), { stage: 0, page: 1, glyph: '日' });
+  await click('이전 목록'); await body('1–30 / 80자');
+  await click('이전 묶음'); await click('이 묶음 공부하기'); await modalGlyph('三'); await close();
+  await click('공부한 한자'); await searchResult(1, '一');
+  await click('학습으로 돌아가기');
   await click('다시 볼 한자'); await searchResult(1, '二');
   await click('전체');
   await body('한자 목록 2,136자');
@@ -250,6 +262,32 @@ try {
   assert.deepEqual(await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-kanji-progress-v1:local'))"), { 六: 'seen', 八: 'review' });
   assert.equal(await evaluate("Object.keys(localStorage).some(key => key.startsWith('haru-jlpt-train-local-v1:'))"), false);
 
+  // An old ten-character cursor remains anchored to the glyph (not its old page)
+  // when settings resize the study batch; the 30-character directory stays separate.
+  await evaluate("localStorage.setItem('haru-jlpt-kanji-resume-v1:local', JSON.stringify({ stage:0,page:1,glyph:'日' }))");
+  await call('Page.reload'); await body('오늘의 학습'); await openNav('한자');
+  await body('11–20번째 · 10자');
+  const sizeSetting = async size => {
+    await evaluate("document.querySelector('button[aria-label=설정]').click()");
+    await until('Kanji size setting unavailable', () => evaluate(`(() => {
+      const field = [...document.querySelectorAll('dialog[open] fieldset')].find(el => el.querySelector('legend')?.innerText.includes('한자 학습'));
+      const b = [...(field?.querySelectorAll('button') ?? [])].find(el => el.innerText === '${size}자');
+      if (!b) return false; b.click(); return b.isConnected;
+    })()`));
+    await evaluate("document.querySelector('dialog[open] button[aria-label=\"설정 닫기\"]').click()");
+  };
+  await sizeSetting(20);
+  await body('1–20번째 · 20자');
+  await click('이어서 공부하기'); await modalGlyph('日'); await close();
+  await sizeSetting(50);
+  await call('Page.reload'); await body('오늘의 학습'); await openNav('한자');
+  await body('1–50번째 · 50자');
+  await click('이어서 공부하기'); await modalGlyph('日'); await close();
+  assert.equal(await evaluate("document.querySelectorAll('.joyo-grade-list .kanji-tile').length"), 30);
+  await openGlyph('一'); await modalGlyph('一'); await close();
+  assert.equal((await cursor()).glyph, '日');
+  assert.equal(await mark('一'), 'seen');
+
   // Fail both Japanese reading endpoints and the diagram endpoint. The
   // directory still works and a retry after recovery restores each resource.
   await call('Fetch.enable', { patterns: [{ urlPattern: '*joyo-readings.json' }, { urlPattern: '*joyo-official-readings.json' }, { urlPattern: '*jlpt-kanji-strokes.json' }] });
@@ -261,7 +299,7 @@ try {
   await call('Fetch.disable');
   await click('읽기 다시 불러오기'); await body('スイ');
   await click('획순 다시 불러오기'); await body('그림 기준 4획');
-  console.log('Chromium kanji checks passed: MEXT starting sequence and ten-kanji lessons, last study resume, bounded lookup, official Japanese and Korean search, grade change, mixed legacy and concurrent tab marks, reading/diagram retries, eight viewport widths.');
+  console.log('Chromium kanji checks passed: MEXT sequence, independent 30-character directory, configurable lessons and size-change/legacy resume, bounded lookup, official Japanese and Korean search, grade change, mixed legacy and concurrent tab marks, reading/diagram retries, eight viewport widths.');
 } finally {
   sockets.forEach(socket => socket.close()); browser.kill(); next?.kill();
   await sleep(260);

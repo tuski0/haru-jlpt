@@ -2,8 +2,8 @@ import { createContext, useContext, useRef } from 'react';
 import { isStudySize, STUDY_SIZES, type StudySize } from '../lib/study-size';
 import { RailIcon } from './rail-design';
 
-export type StudyPreferences = { dailySize: StudySize; testSize: StudySize; appKana: boolean; romaji: boolean };
-export const defaults: StudyPreferences = { dailySize: 10, testSize: 10, appKana: false, romaji: true };
+export type StudyPreferences = { dailySize: StudySize; testSize: StudySize; kanjiSize: StudySize; appKana: boolean; romaji: boolean };
+export const defaults: StudyPreferences = { dailySize: 10, testSize: 10, kanjiSize: 10, appKana: false, romaji: true };
 export const StudySettings = createContext<{
   prefs: StudyPreferences;
   change: <K extends keyof StudyPreferences>(key: K, value: StudyPreferences[K]) => void;
@@ -17,6 +17,7 @@ export function parsePreferences(raw: string | null): StudyPreferences {
   return {
     dailySize: isStudySize(saved.dailySize) ? saved.dailySize : defaults.dailySize,
     testSize: isStudySize(saved.testSize) ? saved.testSize : defaults.testSize,
+    kanjiSize: isStudySize(saved.kanjiSize) ? saved.kanjiSize : defaults.kanjiSize,
     appKana: typeof saved.appKana === 'boolean' ? saved.appKana : defaults.appKana,
     romaji: typeof saved.romaji === 'boolean' ? saved.romaji : defaults.romaji,
   };
@@ -45,7 +46,11 @@ export function SettingsButton({ busy, local }: { busy: boolean; local: boolean 
             <div className="choice-grid compact">{STUDY_SIZES.map(size => <button type="button" key={size}
               aria-pressed={prefs.testSize === size} onClick={() => change('testSize', size)}>{size}문항</button>)}</div>
           </fieldset>
-          <p>시작한 회차는 그대로 이어지고, 새 회차부터 적용돼요.</p>
+          <fieldset className="choice-field"><legend>한자 학습 · 한 회차 분량</legend>
+            <div className="choice-grid compact">{STUDY_SIZES.map(size => <button type="button" key={size}
+              aria-pressed={prefs.kanjiSize === size} onClick={() => change('kanjiSize', size)}>{size}자</button>)}</div>
+          </fieldset>
+          <p>단어와 테스트는 새 회차부터, 한자는 마지막으로 본 글자를 기준으로 적용돼요.</p>
         </div>
         <h3>일본어 입력</h3>
         <label className="settings-option">

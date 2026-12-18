@@ -50,11 +50,16 @@ export const KANJI_BATCH_LENGTH = 10;
 
 // Start at the first set with a new glyph; after seeing every glyph in the
 // stage, go back to the first explicitly marked review, if any.
-export function resumeBatch(glyphs: readonly string[], marks: KanjiMarks): number {
+export function resumeBatch(glyphs: readonly string[], marks: KanjiMarks, size = KANJI_BATCH_LENGTH): number {
   const unmarked = glyphs.findIndex(glyph => !marks[glyph]);
   const review = unmarked === -1 ? glyphs.findIndex(glyph => marks[glyph] === 'review') : -1;
   const index = unmarked >= 0 ? unmarked : review >= 0 ? review : 0;
-  return Math.floor(index / KANJI_BATCH_LENGTH);
+  return kanjiPageFor(glyphs, glyphs[index], size) ?? 0;
+}
+
+export function kanjiPageFor(glyphs: readonly string[], glyph: string | undefined, size: number): number | undefined {
+  const index = glyph ? glyphs.indexOf(glyph) : -1;
+  return index < 0 ? undefined : Math.floor(index / size);
 }
 
 export type KoreanGlosses = Record<string, { hun: string; eum: string; usage?: 'japanese-reference' }>;

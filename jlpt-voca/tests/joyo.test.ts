@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { changeKanjiMark, filterKanji, koreanGloss, readKanjiMarks, resumeBatch, type KanjiMarks } from '../lib/joyo.ts';
+import { changeKanjiMark, filterKanji, kanjiPageFor, koreanGloss, readKanjiMarks, resumeBatch, type KanjiMarks } from '../lib/joyo.ts';
 
 import { kanjiKeys, loadKanjiMarks, writeKanjiMark } from '../lib/joyo-storage.ts';
 
@@ -102,4 +102,12 @@ test('Korean meaning and sound are searchable without changing Japanese readings
   assert.equal(koreanGloss('火', glossary), '');
   assert.deepEqual(filterKanji(chars, readings, {}, 'all', '물 수', glossary), ['水']);
   assert.equal(filterKanji(chars, readings, {}, 'all', 'みず', glossary)[0], '水');
+});
+
+test('lesson size changes anchor the saved glyph without reusing its old page', () => {
+  const glyphs = [...'一二三四五六七八九十日月火水木金土'];
+  assert.equal(kanjiPageFor(glyphs, '日', 10), 1);
+  assert.equal(kanjiPageFor(glyphs, '日', 20), 0);
+  assert.equal(kanjiPageFor(glyphs, '田', 10), undefined);
+  assert.equal(resumeBatch(glyphs, Object.fromEntries(glyphs.slice(0, 10).map(g => [g, 'seen'])), 20), 0);
 });

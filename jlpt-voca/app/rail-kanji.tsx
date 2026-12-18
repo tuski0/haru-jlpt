@@ -3,9 +3,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import characters from '../lib/joyo-characters.json';
 import school from '../lib/joyo-school-grades.json';
-import { filterKanji, KANJI_BATCH_LENGTH, koreanGloss, resumeBatch, type KanjiMarks, type KanjiReadings, type KoreanGlosses, type Mark, type MarkFilter } from '../lib/joyo';
+import { filterKanji, kanjiPageFor, koreanGloss, resumeBatch, type KanjiMarks, type KanjiReadings, type KoreanGlosses, type Mark, type MarkFilter } from '../lib/joyo';
 import { kanjiKeys, loadKanjiMarks, writeKanjiMark } from '../lib/joyo-storage';
 import { fetchDiagrams, jsonResource, StrokeOrder } from './kanji-details';
+import { useStudySettings } from './study-settings';
 import { RailIcon } from './rail-design';
 import './rail-kanji.css';
 
@@ -49,7 +50,7 @@ function parseCursor(text: string | null): Cursor | undefined {
     if (!item || !Number.isInteger(item.stage) || !Number.isInteger(item.page) || typeof item.glyph !== 'string') return;
     const group = stages[item.stage]?.glyphs;
     const index = group?.indexOf(item.glyph) ?? -1;
-    if (index !== -1 && Math.floor(index / KANJI_BATCH_LENGTH) === item.page) return item as Cursor;
+    if (index !== -1) return item as Cursor;
   } catch { /* An invalid shortcut is not a study record. */ }
 }
 
@@ -68,13 +69,15 @@ type DetailProps = {
 };
 
 export default function RailKanji({ account }: { account?: string }) {
+  const { prefs: { kanjiSize } } = useStudySettings();
   const keys = useMemo(() => kanjiKeys(account), [account]);
   const [marks, setMarks] = useState<KanjiMarks>({});
   const [accessible, setAccessible] = useState(false);
   const [storageError, setStorageError] = useState('');
   const [mode, setMode] = useState<'study' | 'lookup'>('study');
   const [stage, setStage] = useState(0);
-  const [page, setPage] = useState<number>();
+  const [selection, setSelection] = useState<{ page: number; size: number }>();
+  const [gradePage, setGradePage] = useState<number>();
   const [cursor, setCursor] = useState<Cursor>();
   const [lookupPage, setLookupPage] = useState(0);
   const [query, setQuery] = useState('');
@@ -135,13 +138,17 @@ export default function RailKanji({ account }: { account?: string }) {
     return counts;
   }, [marks]);
   const stageGlyphs = stages[stage].glyphs;
-  const studyPage = page ?? (cursor?.stage === stage ? cursor.page : resumeBatch(stageGlyphs, marks));
-  const stepGlyphs = stageGlyphs.slice(studyPage * KANJI_BATCH_LENGTH, (studyPage + 1) * KANJI_BATCH_LENGTH);
-  const pages = Math.ceil(stageGlyphs.length / KANJI_BATCH_LENGTH);
+  const cursorPage = cursor?.stage === stage ? kanjiPageFor(stageGlyphs, cursor.glyph, kanjiSize) : undefined;
+  const studyPage = (selection?.size === kanjiSize ? selection.page : undefined) ?? cursorPage ?? resumeBatch(stageGlyphs, marks, kanjiSize);
+  const stepGlyphs = stageGlyphs.slice(studyPage * kanjiSize, (studyPage + 1) * kanjiSize);
+  const pages = Math.ceil(stageGlyphs.length / kanjiSize);
+  const gradePages = Math.ceil(stageGlyphs.length / PAGE_SIZE);
+  const visibleGradePage = gradePage ?? (cursor?.stage === stage ? kanjiPageFor(stageGlyphs, cursor.glyph, PAGE_SIZE) : undefined) ?? 0;
+  const gradeGlyphs = stageGlyphs.slice(visibleGradePage * PAGE_SIZE, (visibleGradePage + 1) * PAGE_SIZE);
   const first = stepGlyphs.find(glyph => !marks[glyph]) ?? stepGlyphs.find(glyph => marks[glyph] === 'review') ?? stepGlyphs[0];
   const seen = stageGlyphs.filter(glyph => marks[glyph] === 'seen').length;
   const revisit = stageGlyphs.filter(glyph => marks[glyph] === 'review').length;
-  const activeCursor = cursor?.stage === stage && cursor.page === studyPage ? cursor : undefined;
+  const activeCursor = cursor?.stage === stage && cursorPage === studyPage ? cursor : undefined;
   const catalogPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
   const catalogPage = Math.min(lookupPage, catalogPages - 1);
 
@@ -169,7 +176,8 @@ export default function RailKanji({ account }: { account?: string }) {
 
   function selectStage(next: number) {
     setStage(next);
-    setPage(undefined);
+    setSelection(undefined);
+    setGradePage(undefined);
     try { window.localStorage.setItem(keys.stage, String(next)); }
     catch { setStorageError('선택한 학습 단계를 저장하지 못했어요.'); }
   }
@@ -181,12 +189,17 @@ export default function RailKanji({ account }: { account?: string }) {
     setStudyDialog(Boolean(study));
     if (study) {
       const latest = { ...study, glyph: next };
-      setPage(study.page);
+      setSelection({ page: study.page, size: kanjiSize });
       setCursor(latest);
       try { window.localStorage.setItem(keys.cursor, JSON.stringify(latest)); }
       catch { setStorageError('이어 볼 한자를 저장하지 못했어요.'); }
     }
     if (!modal.current?.open) modal.current?.showModal();
+  }
+
+  function closeGlyph() {
+    setGlyph('');
+    modal.current?.close();
   }
 
   function lookup(nextFilter: MarkFilter = 'all') {
@@ -197,12 +210,12 @@ export default function RailKanji({ account }: { account?: string }) {
     window.requestAnimationFrame(() => lookupHeading.current?.focus({ preventScroll: true }));
   }
 
-  function tile(char: string, fromStudy = false) {
-    const gloss = fromStudy && koreanGloss(char, glosses);
-    const note = fromStudy && glosses[char]?.usage === 'japanese-reference';
+  function tile(char: string, showGloss = false) {
+    const gloss = showGloss && koreanGloss(char, glosses);
+    const note = showGloss && glosses[char]?.usage === 'japanese-reference';
     return <li key={char}><button className="kanji-tile" type="button" data-mark={marks[char]} data-glyph={char}
       aria-haspopup="dialog" aria-label={[char, gloss, note && '일본 한자 참고', marks[char] && labels[marks[char]]].filter(Boolean).join(' · ')}
-      onClick={event => openGlyph(char, fromStudy ? { stage, page: studyPage } : undefined, event.currentTarget)}>
+      onClick={event => openGlyph(char, undefined, event.currentTarget)}>
       <b lang="ja">{char}</b>
       {gloss && <small>{gloss}{note && <em> 참고</em>}</small>}
       {marks[char] && <RailIcon name={marks[char] === 'seen' ? 'check' : 'repeat'} />}
@@ -214,12 +227,12 @@ export default function RailKanji({ account }: { account?: string }) {
     number: number + 1, total: stepGlyphs.length,
     previous: number > 0 ? () => openGlyph(stepGlyphs[number - 1], { stage, page: studyPage }) : undefined,
     next: number + 1 < stepGlyphs.length ? () => openGlyph(stepGlyphs[number + 1], { stage, page: studyPage }) : undefined,
-    finish: () => modal.current?.close(),
+    finish: closeGlyph,
   } : undefined;
 
   return <div className="rail-kanji">
     <header className="view-intro workspace-intro">
-      <span>한 번에 열 글자씩</span>
+      <span>학년별로 찾아보고, 원하는 분량만큼</span>
       <h1>한자 학습</h1>
     </header>
     {storageError && <p role="status" className="kanji-load-note">{storageError}</p>}
@@ -238,26 +251,38 @@ export default function RailKanji({ account }: { account?: string }) {
         {revisit > 0 && <p className="joyo-review-count">이 단계에서 다시 볼 한자 {revisit}자</p>}
         <div className="section-split joyo-batch-head">
           <h2>{studyPage === 0 ? '첫 묶음' : `${studyPage + 1}번째 묶음`}</h2>
-          <span>{studyPage * KANJI_BATCH_LENGTH + 1}–{studyPage * KANJI_BATCH_LENGTH + stepGlyphs.length}번째 글자</span>
+          <span>{studyPage * kanjiSize + 1}–{studyPage * kanjiSize + stepGlyphs.length}번째 · {stepGlyphs.length}자</span>
         </div>
-        <ul className="kanji-grid joyo-lesson-grid" aria-label="지금 배울 한자">{stepGlyphs.map(glyph => tile(glyph, true))}</ul>
         <button type="button" className="app-primary" onClick={event => openGlyph(activeCursor?.glyph ?? first, { stage, page: studyPage }, event.currentTarget)}>
           {activeCursor ? '이어서 공부하기' : '이 묶음 공부하기'}{activeCursor && <b lang="ja">{activeCursor.glyph}</b>} <RailIcon name="arrow" />
         </button>
         <div className="joyo-page-controls">
-          <button className="app-text-btn" type="button" disabled={studyPage < 1} onClick={() => setPage(studyPage - 1)}>이전 묶음</button>
+          <button className="app-text-btn" type="button" disabled={studyPage < 1} onClick={() => setSelection({ page: studyPage - 1, size: kanjiSize })}>이전 묶음</button>
           <span>{studyPage + 1} / {pages}</span>
-          <button className="app-text-btn" type="button" disabled={studyPage + 1 >= pages} onClick={() => setPage(studyPage + 1)}>다음 묶음</button>
+          <button className="app-text-btn" type="button" disabled={studyPage + 1 >= pages} onClick={() => setSelection({ page: studyPage + 1, size: kanjiSize })}>다음 묶음</button>
         </div>
       </section>
       <div className="joyo-shortcuts">
+        {!!counts.seen && <button className="simple-row-action" type="button" onClick={() => lookup('seen')}><span>공부한 한자 <b>{counts.seen}자</b></span><RailIcon name="check" /></button>}
         {!!counts.review && <button className="simple-row-action" type="button" onClick={() => lookup('review')}><span>다시 볼 한자 <b>{counts.review}자</b></span><RailIcon name="repeat" /></button>}
         {cursor && !activeCursor && <button className="simple-row-action" type="button" onClick={event => {
           selectStage(cursor.stage);
-          openGlyph(cursor.glyph, cursor, event.currentTarget);
+          openGlyph(cursor.glyph, { stage: cursor.stage, page: kanjiPageFor(stages[cursor.stage].glyphs, cursor.glyph, kanjiSize) ?? 0 }, event.currentTarget);
         }}><span>마지막으로 본 한자 <b lang="ja">{cursor.glyph}</b></span><RailIcon name="arrow" /></button>}
         <button className="simple-row-action" type="button" onClick={() => lookup()}><span>전체 목록 · 한자 검색</span><RailIcon name="search" /></button>
       </div>
+      <section className="app-sheet joyo-grade-list" aria-label="학년별 한자 목록">
+        <div className="section-split joyo-batch-head">
+          <h2>{stages[stage].label} 목록</h2>
+          <span>{visibleGradePage * PAGE_SIZE + 1}–{visibleGradePage * PAGE_SIZE + gradeGlyphs.length} / {stageGlyphs.length.toLocaleString('ko-KR')}자</span>
+        </div>
+        <ul className="kanji-grid joyo-lesson-grid" aria-label="이 단계의 한자">{gradeGlyphs.map(glyph => tile(glyph, true))}</ul>
+        <div className="joyo-page-controls">
+          <button className="app-text-btn" type="button" disabled={visibleGradePage < 1} onClick={() => setGradePage(visibleGradePage - 1)}>이전 목록</button>
+          <span>{visibleGradePage + 1} / {gradePages}</span>
+          <button className="app-text-btn" type="button" disabled={visibleGradePage + 1 >= gradePages} onClick={() => setGradePage(visibleGradePage + 1)}>다음 목록</button>
+        </div>
+      </section>
       <p className="learn-note">{stage < 6 ? '일본 문부과학성의 초등 학년별 배정 기준이에요.' : '초등 배정에 포함되지 않은 상용한자 1,110자예요.'}<br />묶음은 하루단어가 정한 순서예요.</p>
     </> : <>
       <div className="section-split joyo-lookup-header">
@@ -294,13 +319,14 @@ export default function RailKanji({ account }: { account?: string }) {
     </>}
 
     <dialog className="kanji-dialog" aria-label="한자 상세" ref={modal} onClose={() => {
+      if (modal.current?.open) return;
       setGlyph('');
       if (invoker.current?.isConnected) invoker.current.focus({ preventScroll: true });
       else search.current?.focus({ preventScroll: true });
-    }} onClick={event => { if (event.currentTarget === event.target) modal.current?.close(); }}>
+    }} onClick={event => { if (event.currentTarget === event.target) closeGlyph(); }}>
       <div className="kanji-dialog-in">
         <div className="kanji-dialog-top">
-          <span>{studyDialog ? stages[stage].label : '상용한자'}</span><button className="settings-trigger" type="button" aria-label="한자 상세 닫기" onClick={() => modal.current?.close()}><RailIcon name="close" /></button>
+          <span>{studyDialog ? stages[stage].label : '상용한자'}</span><button className="settings-trigger" type="button" aria-label="한자 상세 닫기" onClick={closeGlyph}><RailIcon name="close" /></button>
         </div>
         {glyph && <KanjiPanel key={glyph} glyph={glyph} dictionary={dictionary} official={official} korean={korean}
           mark={marks[glyph]} locked={!accessible} toggle={toggle} retryReadings={retryReadings} retryOfficial={retryOfficial} retryKorean={retryKorean} />}

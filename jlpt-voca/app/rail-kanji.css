@@ -91,7 +91,7 @@
 .joyo-plan .book-progress { display: block; margin-top: 7px; height: 8px; }
 .joyo-plan .joyo-review-count { color: var(--muted); font-size: 13px; margin: 5px 0 0; }
 .joyo-plan .joyo-batch-head { margin: 17px 0 9px; }
-.joyo-plan .joyo-batch-head h2 { margin: 0; font-size: 19px; }
+.joyo-batch-head h2 { margin: 0; font-size: 19px; }
 .joyo-batch-head span { color: var(--muted); font-size: 13px; }
 .joyo-lesson-grid { grid-template-columns: repeat(5, minmax(0,1fr)); margin-bottom: 12px; }
 .joyo-lesson-grid .kanji-tile {
@@ -134,3 +134,7 @@
   .joyo-lesson-grid .kanji-tile small { font-size: 10px; }
   .kanji-dialog .joyo-strokes-svg { width: min(100%, 145px, 25dvh); }
 }
+
+.joyo-grade-list .joyo-batch-head { margin: 0 0 9px; }
+.joyo-grade-list .joyo-batch-head span { white-space: nowrap; }
+@media (min-width: 981px) { .joyo-grade-list .joyo-lesson-grid { grid-template-columns: repeat(10, minmax(0,1fr)); } }
