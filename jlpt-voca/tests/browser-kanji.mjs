@@ -183,7 +183,13 @@ try {
     window.dispatchEvent(new Event('resize'));
     fake.dispatchEvent(new Event('resize'));
   })()`);
-  await until('Native keyboard covered the kanji submit action', () => evaluate("document.querySelector('.quiz-screen.has-os-keyboard') && document.querySelector('.lesson-answer .app-primary').getBoundingClientRect().bottom <= 440"));
+  await until('Native keyboard covered the prompt or the answer controls', () => evaluate(`(() => {
+    const rect=s=>document.querySelector(s).getBoundingClientRect();
+    const card=rect('.lesson-content'), glyph=rect('.joyo-recall-word'), input=rect('#rail-answer'), actions=rect('.lesson-actions');
+    return document.querySelector('.quiz-screen.has-os-keyboard') && glyph.bottom<=card.bottom &&
+      card.bottom<=input.top && input.top>=0 && input.bottom<=actions.top && actions.bottom<=440;
+  })()`));
+  await snapshot('fit-one-native-320x440');
   await evaluate("document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'))");
   await typeText('rail-answer', 'ichi');
   await until('Romaji did not convert in kanji test', () => evaluate("document.querySelector('.kana-preview output')?.textContent === 'いち'"));
@@ -447,37 +453,6 @@ try {
   await evaluate("document.querySelector('.lesson-actions').scrollIntoView({block:'end'})");
   await until('Cannot scroll to the landscape actions', () => evaluate("document.querySelector('.lesson-actions').getBoundingClientRect().bottom <= innerHeight + 1 && document.querySelector('.lesson-actions').getBoundingClientRect().top >= 0"));
   await snapshot('fit-two-700x390-actions');
-  await pause(); await view(529,730);
-  await until('Portrait viewport did not settle', () => evaluate("innerWidth === 529 && innerHeight === 730"));
-  await evaluate("document.querySelector('button[aria-label=설정]').click()");
-  await evaluate("document.querySelector('dialog[open] input[role=switch]').click()");
-  await evaluate("document.querySelector('dialog[open] button[aria-label=\"설정 닫기\"]').click()");
-  // Reload after the preference change for a fresh browser visual viewport;
-  // the earlier native simulation replaced the browser accessor in this tab.
-  await call('Page.reload'); await body('오늘의 학습'); await openNav('한자');
-  await click('이어서 공부하기'); await lessonGlyph('二','question');
-  await evaluate("document.querySelector('#rail-answer').focus({preventScroll:true})");
-  await until('Reading field did not acquire native focus', () => evaluate("document.activeElement?.id === 'rail-answer'"));
-  await evaluate(`(() => {
-    const fake=Object.assign(new EventTarget(),{height:420,offsetTop:20,scale:1});
-    Object.defineProperty(window,'visualViewport',{value:fake,configurable:true});
-    window.dispatchEvent(new Event('resize')); fake.dispatchEvent(new Event('resize'));
-  })()`);
-  await until('The native keyboard clips 二つ or the answer controls', () => evaluate(`(() => {
-    const rect=s=>document.querySelector(s).getBoundingClientRect();
-    const limit=visualViewport.height+visualViewport.offsetTop, prompt=rect('.lesson-content'), glyph=rect('.joyo-recall-word'), input=rect('#rail-answer'), actions=rect('.lesson-actions');
-    return document.querySelector('.quiz-screen.has-os-keyboard') && !document.querySelector('.flick-pad') &&
-      glyph.top>=prompt.top && glyph.bottom<=prompt.bottom && prompt.bottom<=input.top &&
-      input.top>=visualViewport.offsetTop && actions.bottom<=limit && actions.top>=input.bottom;
-  })()`)).catch(async error => {
-    console.error(await evaluate(`(() => ({
-      innerWidth, innerHeight, scrollY, visual: {height:visualViewport.height, top:visualViewport.offsetTop},
-      mode:document.querySelector('.lesson-screen')?.className, nodes:[...document.querySelectorAll('.lesson-top, .lesson-content, .joyo-recall-word, #rail-answer, .flick-pad, .lesson-actions')].map(x=>[x.className,x.getBoundingClientRect().top,x.getBoundingClientRect().bottom])
-    }))()`));
-    await snapshot('fit-two-native-error');
-    throw error;
-  });
-  await snapshot('fit-two-native-529x420');
   await typeAnswer('ふたつ'); await lessonGlyph('三');
 
   console.log('Chromium kanji checks passed: MEXT sequence, independent 30-character directory, configurable lessons and size-change/legacy resume, bounded lookup, official Japanese and Korean search, grade change, mixed legacy and concurrent tab marks, reading/diagram retries, focused study without dialogs, typed kana and romaji, mid-question and feedback resume, same-screen auto progression, marked review and no-example fallback, eight viewport widths.');

@@ -260,6 +260,7 @@ try {
   await body('0일 연속 학습');
   await assertWeek(0, false);
   await verifyWeekHierarchy(false);
+  await body('새 단어 20개');
   await enterTest();
   await body('오늘의 학습을 마치면');
   await verifyResponsiveAction('.test-setup > .app-primary');
@@ -274,6 +275,8 @@ try {
   await settings(true);
   await body('학습 설정');
   assert.equal(await evaluate("document.querySelector('dialog').open"), true);
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('dialog[open] fieldset button[aria-pressed=true]'), b=>b.textContent)"), ['20개','20문항','10자']);
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('dialog[open] input[role=switch]'), input=>input.checked)"), [false,true]);
   await evaluate("document.querySelectorAll('dialog input')[0].click(); document.querySelectorAll('dialog input')[1].click()");
   await click('50문항');
   await settings(false);

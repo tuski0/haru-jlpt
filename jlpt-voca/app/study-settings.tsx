@@ -3,7 +3,7 @@ import { isStudySize, STUDY_SIZES, type StudySize } from '../lib/study-size';
 import { RailIcon } from './rail-design';
 
 export type StudyPreferences = { dailySize: StudySize; testSize: StudySize; kanjiSize: StudySize; appKana: boolean; romaji: boolean };
-export const defaults: StudyPreferences = { dailySize: 10, testSize: 10, kanjiSize: 10, appKana: false, romaji: true };
+export const defaults: StudyPreferences = { dailySize: 20, testSize: 20, kanjiSize: 10, appKana: false, romaji: true };
 export const StudySettings = createContext<{
   prefs: StudyPreferences;
   change: <K extends keyof StudyPreferences>(key: K, value: StudyPreferences[K]) => void;
@@ -50,7 +50,7 @@ export function SettingsButton({ busy, local }: { busy: boolean; local: boolean 
             <div className="choice-grid compact">{STUDY_SIZES.map(size => <button type="button" key={size}
               aria-pressed={prefs.kanjiSize === size} onClick={() => change('kanjiSize', size)}>{size}자</button>)}</div>
           </fieldset>
-          <p>단어와 테스트는 새 회차부터, 한자는 마지막으로 본 글자를 기준으로 적용돼요.</p>
+          <p>진행 중인 학습은 분량을 유지해요. 새 회차부터 설정을 적용해요.</p>
         </div>
         <h3>일본어 입력</h3>
         <label className="settings-option">
