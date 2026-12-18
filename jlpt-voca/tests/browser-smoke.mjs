@@ -173,6 +173,25 @@ try {
     }
     await changeViewport(390, 844);
   }
+  async function verifyWeekDimensions(todayComplete) {
+    for (const [width, height, markMin, labelMin, checkMin] of [[320, 640, 33, 14, 19], [390, 844, 38, 14, 22], [1280, 800, 44, 16, 25]]) {
+      await changeViewport(width, height);
+      await until(`Weekly timetable is too small or clipped at ${width}×${height}`, () => evaluate(`(() => {
+        const week = document.querySelector(${JSON.stringify(weekSelector)});
+        const card = week?.closest('section').getBoundingClientRect();
+        const mission = document.querySelector('.mission-card')?.getBoundingClientRect();
+        const today = week?.querySelector('[aria-current=date]');
+        const marker = today?.lastElementChild;
+        const check = marker?.querySelector('svg');
+        if (innerWidth !== ${width} || !card || !mission || !marker) return false;
+        return card.width >= mission.width * .98 && card.left >= 0 && card.right <= innerWidth &&
+          parseFloat(getComputedStyle(today.firstElementChild).fontSize) >= ${labelMin} &&
+          marker.getBoundingClientRect().width >= ${markMin} &&
+          (${todayComplete} ? (check?.getBoundingClientRect().width || 0) >= ${checkMin} : !check);
+      })()`));
+    }
+    await changeViewport(390, 844);
+  }
   async function verifyResponsiveAction(selector) {
     for (const [width, height] of viewports) {
       await changeViewport(width, height);
@@ -218,6 +237,7 @@ try {
   await click('목표 급수');
   await body('0일 연속 학습');
   await assertWeek(0, false);
+  await verifyWeekDimensions(false);
   await enterTest();
   await body('오늘의 학습을 마치면');
   await verifyResponsiveAction('.test-setup > .app-primary');
@@ -358,6 +378,11 @@ try {
   await evaluate("document.querySelector('.lesson-close').click()");
   await body('이어서 학습');
   await assertWeek(0, false); // Starting another level without finishing leaves today unchecked.
+  await changeViewport(320, 640);
+  await until('Paused daily action falls underneath the mobile navigation', () => evaluate(
+    "innerWidth === 320 && document.querySelector('.mission-action')?.getBoundingClientRect().bottom <= document.querySelector('.rail-nav').getBoundingClientRect().top"
+  ));
+  await changeViewport(390, 844);
   assert.equal(await evaluate("document.querySelectorAll('.mission-card .choice-grid button').length"), 0);
   await settings(true);
   await click('10개');
@@ -662,6 +687,7 @@ try {
   await click('학습');
   await body('1일 연속 학습');
   await assertWeek(1, true);
+  await verifyWeekDimensions(true);
   // A previous test's dismissible toast is not part of the normal daily layout.
   await evaluate("document.querySelector('.message[role=status] button')?.click()");
   await changeViewport(320, 640);
