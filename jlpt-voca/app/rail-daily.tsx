@@ -10,6 +10,7 @@ import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
 import RailLandscape, { trainRoute } from './rail-landscape';
 import styles from './rail-home.module.css';
+import { offset } from '../lib/spacing';
 import { useStudySettings } from './study-settings';
 
 type DailyProps = {
@@ -28,6 +29,25 @@ type DailyProps = {
 };
 
 const dateLabel = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
+const weekdayLabel = new Intl.DateTimeFormat('ko-KR', { weekday: 'short', timeZone: 'UTC' });
+
+function StreakWeek({ days, today }: { days: readonly string[]; today: string }) {
+  const completed = new Set(days);
+  const week = Array.from({ length: 7 }, (_, index) => offset(today, index - 6));
+  return <section className={styles.weekBlock} aria-labelledby="streak-week-title">
+    <div className={styles.weekCaption}><h2 id="streak-week-title">최근 7일</h2><b>{week.filter(day => completed.has(day)).length}일 학습</b></div>
+    <ol className={styles.week} aria-label="최근 7일 학습 기록">
+      {week.map(day => {
+        const date = new Date(day + 'T00:00:00Z');
+        const done = completed.has(day);
+        return <li key={day} aria-current={day === today ? 'date' : undefined} data-completed={done} aria-label={`${day} 학습 ${done ? '완료' : '미완료'}`}>
+          <span aria-hidden="true">{day === today ? '오늘' : weekdayLabel.format(date)}</span>
+          <span className={styles.weekMark} aria-hidden="true">{done ? <RailIcon name="check" /> : <time dateTime={day}>{date.getUTCDate()}</time>}</span>
+        </li>;
+      })}
+    </ol>
+  </section>;
+}
 
 function RouteStamp({ complete = false }: { complete?: boolean }) {
   return <span className={complete ? 'route-stamp arrived' : 'route-stamp'} aria-hidden="true">
@@ -139,6 +159,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
           <span><b>{streak}</b>일 연속 학습</span>
         </div>
       </div>
+      <StreakWeek days={studyDays} today={day} />
       <section className="mission-card" aria-labelledby="mission-title">
         <div className={`route-hero ${styles.hero}`} style={{ backgroundColor: route.sky }}>
           <RailLandscape level={level} />

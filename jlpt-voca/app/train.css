@@ -471,17 +471,7 @@ body:has(.lesson-mode) .source-footer { display: none; }
 .answer-feedback .word-issue-link { padding-left: 48px; margin-top: -5px; }
 .word-issue-link span { opacity: .8; }
 
-.learn-kicker-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 12px; }
-.streak-badge { display: inline-flex; align-items: center; gap: 6px; width: max-content; max-width: 100%; border-radius: 999px; padding: 5px 9px; color: #53475f; background: #eee9f5; font-size: 13px; white-space: nowrap; }
-.streak-badge[data-completed=true] { background: #ffead7; color: #8d3410; }
-.streak-badge .rail-icon { width: 16px; height: 16px; }
-.profile-streak .streak-badge { font-size: 18px; padding: 8px 12px; }
-.profile-streak p, .profile-menu p { color: var(--muted); font-size: 14px; }
-.streak-week { list-style: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 15px 0 0; padding: 0; }
-.streak-week li { text-align: center; color: var(--muted); font-size: 13px; display: grid; justify-items: center; gap: 4px; }
-.streak-week li b { display: grid; place-items: center; width: min(100%, 34px); aspect-ratio: 1; color: #6b6076; background: #f2eef6; border-radius: 50%; }
-.streak-week li[data-completed=true] b { color: #8d3410; background: #ffead7; }
-.streak-week li[aria-current=date] b { outline: 1px solid #9778c9; outline-offset: 1px; }
+.profile-menu p { color: var(--muted); font-size: 14px; }
 .profile-menu .simple-row-action { margin: 0; }
 .profile-menu .simple-row-action span { text-align: left; }
 .profile-menu small { display: block; margin-top: 4px; font-weight: 500; color: var(--muted); }

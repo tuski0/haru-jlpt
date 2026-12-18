@@ -45,7 +45,7 @@
   background: white; border-color: var(--line); color: var(--route); min-height: 48px;
 }
 .station-workspace .simple-row-action:hover, .rail-kanji .joyo-shortcuts .simple-row-action:hover { background: var(--route-tint); }
-.rail-test .pass-card, .rail-profile .profile-streak, .rail-kanji .joyo-plan {
+.rail-test .pass-card, .rail-kanji .joyo-plan {
   background: linear-gradient(105deg, var(--route-tint) 0%, #fffdf8 85%);
   border-color: var(--route-edge); border-top: 5px solid var(--route);
 }
@@ -95,15 +95,6 @@
 .shelf-pagination :is(button, select) { min-height: 44px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 9px; color: var(--route); font-weight:650; background: white; }
 .shelf-pagination button:disabled { color: #58646a; background: #f3f4f1; opacity:.7; }
 .shelf-pagination select { font-size: 14px; }
-.rail-profile .profile-streak .pass-streak-title { color: var(--ink); margin: 0; line-height: 1.25; font-size: clamp(20px, 3.6vw, 28px); }
-.pass-streak-title strong { color: var(--route); font-size: clamp(48px, 10vw, 66px); letter-spacing: -.065em; margin-right: 3px; }
-.rail-profile .profile-streak > p { margin: 5px 0 16px; }
-.week-caption { display: flex; justify-content: space-between; border-top: 1px dashed var(--route-edge); padding-top: 12px; font-size: 13px; color: var(--muted); }
-.week-caption b { color: var(--route); }
-.rail-profile .streak-week { margin-top: 6px; }
-.rail-profile .streak-week li b { color: #45505a; background: #fffdfa; border: 1px solid #d2d6cd; font-size: 14px; }
-.rail-profile .streak-week li[data-completed=true] b { background: var(--route); border-color: var(--route); color: #fff; }
-.rail-profile .streak-week [aria-current=date] b { outline: 2px solid var(--route); outline-offset: 1px; }
 .rail-profile .profile-menu { padding: 0; }
 .rail-profile .profile-menu .simple-row-action { margin: 0; border: none; background: none; min-height: 76px; padding: 14px 20px; }
 .rail-profile .record-link-copy, .rail-profile .record-link-copy > span { display: flex; }
@@ -140,6 +131,4 @@
   color: var(--route); font-size: 13px; font-weight: 650;
 }
 .shelf-word-flag { display: inline-block; margin-top: 2px; color: #8a391c; font-size: 11px; font-style: normal; }
-.rail-profile .pass-streak-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.rail-profile .pass-stamp { width: clamp(62px, 15vw, 84px); height: auto; flex: none; color: #995332; transform: rotate(-9deg); }
 .rail-kanji .joyo-shortcuts { margin-bottom: 12px; }

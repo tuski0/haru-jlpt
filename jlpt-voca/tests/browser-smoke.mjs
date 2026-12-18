@@ -64,6 +64,23 @@ try {
     return result.result.value;
   }
   const body = text => until(`Expected browser text: ${text}`, () => evaluate(`document.body?.innerText.includes(${JSON.stringify(text)})`));
+  const weekSelector = 'ol[aria-label="최근 7일 학습 기록"]';
+  async function assertWeek(expectedDays, todayComplete) {
+    await until('Home week did not render', () => evaluate(`!!document.querySelector(${JSON.stringify(weekSelector)})`));
+    const days = await evaluate(`[...document.querySelector(${JSON.stringify(weekSelector)}).children].map(day => ({
+      date: day.getAttribute('aria-label').slice(0, 10),
+      done: day.dataset.completed === 'true',
+      now: day.getAttribute('aria-current') === 'date',
+      check: !!day.querySelector('svg'),
+    }))`);
+    assert.equal(days.length, 7);
+    assert.deepEqual(days.slice(1).map((day, i) => Date.parse(day.date) - Date.parse(days[i].date)), Array(6).fill(86_400_000));
+    assert.equal(days.filter(day => day.done).length, expectedDays);
+    assert.equal(days.filter(day => day.now).length, 1);
+    assert.equal(days.at(-1).now, true);
+    assert.equal(days.at(-1).done, todayComplete);
+    assert.ok(days.every(day => day.done === day.check));
+  }
   const click = text => until(`Could not click: ${text}`, () => evaluate(`(() => {
     const button = [...document.querySelectorAll('button')].find(node => !node.disabled && node.innerText.trim().startsWith(${JSON.stringify(text)}));
     if (!button) return false; button.click(); return true;
@@ -148,7 +165,7 @@ try {
   const changeViewport = (width, height) => call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
   async function captureWorkspace(name) {
     if (!process.env.HARU_SCREENSHOTS) return;
-    for (const [width, height] of [[390, 844], [1280, 800]]) {
+    for (const [width, height] of [[320, 640], [390, 844], [1280, 800]]) {
       await changeViewport(width, height);
       await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
       const shot = await call('Page.captureScreenshot', { format: 'png' });
@@ -200,6 +217,7 @@ try {
   await verifyResponsiveAction('.grade-options button:last-child');
   await click('목표 급수');
   await body('0일 연속 학습');
+  await assertWeek(0, false);
   await enterTest();
   await body('오늘의 학습을 마치면');
   await verifyResponsiveAction('.test-setup > .app-primary');
@@ -339,6 +357,7 @@ try {
   await lessonCount('2 / 50');
   await evaluate("document.querySelector('.lesson-close').click()");
   await body('이어서 학습');
+  await assertWeek(0, false); // Starting another level without finishing leaves today unchecked.
   assert.equal(await evaluate("document.querySelectorAll('.mission-card .choice-grid button').length"), 0);
   await settings(true);
   await click('10개');
@@ -637,10 +656,20 @@ try {
 
   // Same-day recall opens directly at question 1, in the actual saved card order.
   await click('← 마이페이지로 돌아가기');
-  await body('1일 연속 학습');
-  await body('오늘의 학습을 마쳤어요.');
-  assert.equal(await evaluate("document.querySelectorAll('.streak-week [data-completed=true]').length"), 1);
+  await until('Profile history link disappeared', () => evaluate("!!document.querySelector('.profile-menu .simple-row-action')"));
+  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(weekSelector)})`), null);
   await captureWorkspace('profile');
+  await click('학습');
+  await body('1일 연속 학습');
+  await assertWeek(1, true);
+  // A previous test's dismissible toast is not part of the normal daily layout.
+  await evaluate("document.querySelector('.message[role=status] button')?.click()");
+  await changeViewport(320, 640);
+  await until('Completed daily action falls underneath the mobile navigation', () => evaluate(
+    "innerWidth === 320 && document.querySelector('.mission-action')?.getBoundingClientRect().bottom <= document.querySelector('.rail-nav').getBoundingClientRect().top"
+  ));
+  await captureWorkspace('daily-completed');
+  await changeViewport(390, 844);
   await click('단어장');
   await body('뜻 가리기');
   await verifyResponsiveAction('.rail-library header button');
@@ -718,6 +747,7 @@ try {
 
   await level('N4');
   await click('학습'); await body('1일 연속 학습');
+  await assertWeek(1, true); // N5's completion is still checked on N4 before any N4 lesson.
   await enterBatch();
   await body('30개 묶음');
   await click('카드 학습 시작');
@@ -753,6 +783,15 @@ try {
   const pendingN4 = await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N4')).state.daily.session");
   assert.deepEqual(pendingN4.reviewIds, []);
   assert.ok(pendingN4.newIds.every(id => !savedN4.learned[id]));
+  for (let i = 0; i < pendingN4.newIds.length; i++) {
+    await lessonCount(`${i + 1} / 10`);
+    await click('읽기·뜻 보기'); await click('기억했어요');
+  }
+  await body('한 역 더 도착!');
+  await click('학습으로 돌아가기');
+  await body('1일 연속 학습');
+  await assertWeek(1, true); // Finishing two levels on the same date never adds a second check.
+
   console.log('Chromium production smoke passed: installable standalone manifest and icons; 320/390/430/681/768/1280/1440 layouts; same-order daily typing, direct retry, streak across levels, My Page history, legacy test resume, wordbook meaning cover; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling, configured kana pad and auto-conversion, 50-question and 50-card sessions; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued; second tests only for first-pass misses, hidden schedules, no repeated retries, 30-card completion and daily integration.');
 } finally {
   ws?.close();
