@@ -44,3 +44,10 @@ Base table: https://www.mext.go.jp/a_menu/shotou/cs/1319951.htm
 Amendment changes and grade counts: https://www.mext.go.jp/content/20220606-mxt_kyoiku02-100002607_002.pdf#page=22
 Regenerate with python3 scripts/export-joyo-school.py path/to/1319951.htm.
 The app chooses its own within-grade study order and ten-glyph batches. The other 1,110 Jōyō kanji form an ungraded extension stage. These are not JLPT levels or a government-prescribed order within grades.
+
+Korean meaning and pronunciation support (한국어 훈·음):
+Full sources, changes, and reproduction instructions: /joyo-ko-sources.md
+libhangul hanja data, © 2005,2006 Choe Hwanjin, BSD-3-Clause: /joyo-ko-libhangul-license.txt
+Unicode Unihan data, Unicode License V3: /joyo-ko-unicode-license.txt
+Selected Korean Wiktionary notes, CC BY-SA 4.0: see exact contributor revision links in /joyo-ko-sources.md.
+Japanese character forms are unchanged; Korean forms and explanations are shown only as references.
