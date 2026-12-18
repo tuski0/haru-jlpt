@@ -7,9 +7,12 @@ import data from '../jlpt-words.json';
 import archive from '../archived-words.json';
 import catalogHistory from '../catalog-history.json';
 import { catalogBatchIds, catalogDailyWords, carryCatalogAliases } from '../lib/catalog';
-import { activeQuizIds, applyGrade, classifyWord, emptyProgress, type Grade } from '../lib/progress';
+import { activeQuizIds, classifyWord, emptyProgress, type Grade } from '../lib/progress';
 import { questionHint, wordsForLevel, type Level, type Word } from '../lib/vocabulary';
 
+import { acknowledgeExplanation, explanationFrom, finishDailyLesson, finishWordbookLesson, questionSet, recordQuizAnswer, quizFor, type Scope } from '../lib/study-cycle';
+import VocabOutcome from './vocab-outcome';
+import FocusSession from './focus-session';
 import RailDaily from './rail-daily';
 import RailKanji from './rail-kanji';
 import { RailBrand, RailIcon } from './rail-design';
@@ -226,19 +229,20 @@ function StudyHome({ client, session, accountPanel, onLocal }: {
         {prefError && !lessonFocus && <p className="message error" role="alert">설정을 브라우저에 저장하지 못했어요.</p>}
         {tab === 'batch' && !lessonFocus && <div className="view-intro batch-intro"><button className="app-text-btn" onClick={() => changeTab('library')}>← 단어장</button><h1>30개 묶음</h1></div>}
         {tab === 'kanji' && <RailKanji account={session?.user.id} cloud={client} onFocus={setLessonFocus} />}
-        <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} onTest={() => changeTab('test')} onStudy={() => changeTab('daily')} onHistory={() => changeTab('history')} onProfile={() => changeTab('profile')} accountPanel={accountPanel} onLocal={onLocal} />
+        <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} onLibrary={() => changeTab('library')} onTest={() => changeTab('test')} onStudy={() => changeTab('daily')} onHistory={() => changeTab('history')} onProfile={() => changeTab('profile')} accountPanel={accountPanel} onLocal={onLocal} />
         {tab === 'library' && <footer className="rail-footer"><p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p></footer>}
       </main>
     </StudySettings.Provider>
   );
 }
 
-function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, onTest, onStudy, onHistory, onProfile, accountPanel, onLocal }: {
+function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, onLibrary, onTest, onStudy, onHistory, onProfile, accountPanel, onLocal }: {
   client?: SupabaseClient;
   session?: Session;
   tab: Tab;
   onFocus: (active: boolean) => void;
   onBatch: () => void;
+  onLibrary: () => void;
   onTest: () => void;
   onStudy?: () => void;
   onHistory: () => void;
@@ -261,8 +265,9 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   const [otherRemoteDays, setOtherRemoteDays] = useState<string[]>([]);
   const [revealed, setRevealed] = useState(false);
   const [batchPaused, setBatchPaused] = useState(false);
-  const [testOpen, setTestOpen] = useState(false);
-  const [feedback, setFeedback] = useState<BatchFeedback>();
+  const [resumeExplanation, setResumeExplanation] = useState(false);
+  const [testOpen, setTestOpen] = useState<Scope>();
+  const [quickFeedback, setFeedback] = useState<BatchFeedback>();
   const mutation = useRef(false);
   const userId = session?.user.id;
   const levelWords = useMemo(() => wordsForLevel(data.words, level), [level]);
@@ -334,7 +339,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     setRecord(undefined);
     setRevealed(false);
     setBatchPaused(false);
-    setTestOpen(false);
+    setTestOpen(undefined);
     setFeedback(undefined);
     setLoadKey(key => key + 1);
   }
@@ -406,7 +411,13 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     <p>아직 계정에 저장된 {level} 기록이 없어요. 가져와도 이 브라우저의 기존 기록은 남아요.</p>
     <button className="app-secondary" type="button" disabled={saving} onClick={() => void mutate(() => localImport!)}>이 기기 기록 가져오기</button>
   </section>;
-  const quiz = progress.quiz;
+  const scope = testOpen ?? 'standalone';
+  const run = scope === 'standalone' ? undefined : progress.courses?.[scope];
+  const quiz = quizFor(progress, scope);
+  const title = scope === 'daily' ? '오늘 배운 단어 테스트' : scope === 'batch' || quiz && quiz.kind !== 'practice' ? '30개 묶음 입력 테스트' : `${level} 타이핑 테스트`;
+  const explanation = explanationFrom(progress, scope);
+  const savedWord = explanation && wordsById.get(explanation.id);
+  const feedback = savedWord ? { ...explanation, word: savedWord, title } : quickFeedback;
   const quizIds = quiz ? activeQuizIds(quiz) : [];
   const quizWord = quiz && wordsById.get(quizIds[quiz.index]);
   const preserveOpenedBatch = progress.phase === 'learn' && progress.batchCatalogVersion !== 2;
@@ -434,7 +445,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   };
 
   async function startQuiz(ids: string[], count: number, batch?: number, ordered = false) {
-    if (quiz) { await resumeQuiz(); return; }
+    if (quiz || progress.quizExplanation) { await resumeQuiz(); return; }
     const eligible = ids.filter(canAsk);
     const selected = (ordered ? eligible : shuffle(eligible)).slice(0, count);
 
@@ -444,23 +455,23 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     }
     const saved = await mutate(() => ({
       ...progress,
-      quiz: { kind: batch === undefined ? 'practice' : 'batch', ids: selected, index: 0, wrong: [], round: 0, attempts: [] },
+      quiz: questionSet(selected, batch === undefined ? 'practice' : 'batch'), quizExplanation: undefined,
       pending: progress.pending.filter(index => index !== batch),
     }));
     if (saved) {
       setNotice('');
-      setTestOpen(true);
+      setTestOpen('standalone');
       onTest();
     }
   }
 
   async function resumeQuiz() {
-    if (!quiz) return;
+    if (!quiz && !progress.quizExplanation) return;
     // Keep saved question order and completed attempts; obsolete preview
     // phases in legacy sessions now open directly at the next question.
-    if (quiz.guided === 'preview' && !await mutate(() => ({ ...progress, quiz: { ...quiz, guided: 'recall' } }))) return;
+    if (quiz?.guided === 'preview' && !await mutate(() => ({ ...progress, quiz: { ...quiz, guided: 'recall' } }))) return;
     setNotice('');
-    setTestOpen(true);
+    setTestOpen('standalone');
     onTest();
   }
 
@@ -479,26 +490,63 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   }
 
   async function submitBatch(input: string, mode: AnswerMode, skip = false) {
-    if (!quiz || !quizWord || (!skip && !input.trim())) return;
+    if (!quiz || !quizWord || feedback || (!skip && !input.trim())) return;
     let grade: Grade;
     const saved = await mutate(async () => {
       grade = skip ? { correct: false, answer: expectedAnswer(quizWord, mode) } : await checkAnswer(quizWord, input, mode);
-      const next = applyGrade(progress, input, grade);
-      return next.quiz?.guided === 'preview' ? { ...next, quiz: { ...next.quiz, guided: 'recall' } } : next;
+      return recordQuizAnswer(progress, scope, input, mode, grade, localDay());
     });
-    if (saved) setFeedback({ guided: Boolean(quiz.guided), grade, input, word: quizWord, mode, index: quiz.index, count: quizIds.length, round: quiz.round, title: quiz.kind === 'practice' ? `${level} 타이핑 테스트` : '30개 묶음 입력 테스트' });
+    if (saved && grade.correct) setFeedback({ guided: Boolean(quiz.guided), grade, input, word: quizWord, mode, index: quiz.index, count: quizIds.length, round: quiz.round, title });
   }
 
   async function classify(known: boolean) {
     const ids = batchWords.map(word => word.id);
-    if (await mutate(() => classifyWord(progress, ids, known))) setRevealed(false);
+    let complete = false;
+    if (await mutate(() => {
+      const date = localDay();
+      const next = classifyWord(progress, ids, known, date);
+      complete = progress.phase !== 'home' && next.phase === 'home';
+      return finishWordbookLesson(progress, next, ids, date, canAsk);
+    })) {
+      setRevealed(false);
+      if (complete) setTestOpen('batch');
+    }
   }
 
-  function closeBatchFeedback() {
+  async function closeBatchFeedback() {
     if (!feedback || saving) return;
+    if (explanation && !await mutate(() => acknowledgeExplanation(progress, scope))) return;
     setFeedback(undefined);
-    if (!quiz) { setTestOpen(false); if (!feedback.guided) setNotice('테스트를 마쳤어요.'); }
   }
+
+  async function openWordbook() {
+    if (saving || mutation.current) return;
+    const run = progress.courses?.batch;
+    if (run?.quiz || run?.explanation) { onBatch(); setTestOpen('batch'); return; }
+    if (progress.phase === 'home' && batchWords.length &&
+       !await mutate(() => ({ ...progress, phase: 'learn', batchCatalogVersion: 2 }))) return;
+    setBatchPaused(false);
+    setRevealed(false);
+    onBatch();
+  }
+
+  function pauseTest() {
+    setFeedback(undefined);
+    setTestOpen(undefined);
+    if (scope === 'batch') { setBatchPaused(true); onLibrary(); }
+  }
+  function showDailyCourse() {
+    setResumeExplanation(false);
+    setFeedback(undefined);
+    onStudy?.();
+    setTestOpen('daily');
+  }
+  function leaveOutcome() {
+    pauseTest();
+
+  }
+  const wrapDailyMutation = (getNext: () => Promise<DailyProgress> | DailyProgress) =>
+    mutate(async () => finishDailyLesson(progress, await getNext(), canAsk));
 
   const clash = error.startsWith('다른 기기');
   const disabled = saving || clash;
@@ -513,40 +561,34 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
         {client && <button className="app-text-btn" type="button" onClick={onLocal}>이 기기 기록으로 공부하기</button>}
       </div>}
       {notice && <div className="message" role="status">{notice}<button className="link" onClick={() => setNotice('')}>닫기</button></div>}
-      {tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} studyDays={studyDays} day={day} onTodayTest={startToday} /> : tab === 'library' ? <RailLibrary level={level} words={dailyWords} progress={progress} onBatch={onBatch} /> : tab === 'profile' ? <><RailProfile level={level} local={!client} showHistory={onHistory} />{accountPanel}{importPanel}</> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} back={onProfile} /> : tab === 'test' ? (
-        testOpen && (feedback || quizWord) ?
-          <RailBatchQuiz title={feedback?.title ?? (quiz?.kind === 'practice' ? `${level} 타이핑 테스트` : '30개 묶음 입력 테스트')}
+      {testOpen ? (feedback || quizWord ? <RailBatchQuiz title={feedback?.title ?? title}
             guided={feedback?.guided ?? Boolean(quiz?.guided)} word={quizWord} feedback={feedback} index={quiz?.index ?? 0} count={quizIds.length} round={quiz?.round ?? 0}
-            hint={hint} busy={disabled} onFocus={onFocus} onPause={() => { setFeedback(undefined); setTestOpen(false); }}
+            hint={hint} busy={disabled} onFocus={onFocus} onPause={pauseTest}
             onSubmit={submitBatch} onNext={closeBatchFeedback} /> :
-          <RailTest level={level} pools={pools} today={todayTest} words={wordsById} saved={quiz} last={progress.tests?.at(-1)} batches={pendingTests}
-            busy={disabled} onStudy={onStudy} resume={() => void resumeQuiz()}
-            discard={() => { if (quiz?.kind === 'practice') void mutate(() => ({ ...progress, quiz: null })); }}
+        <VocabOutcome scope={scope} run={run} result={run ? run.result : progress.tests?.at(-1)} level={level} words={wordsById}
+          onFocus={onFocus} onLeave={leaveOutcome} onRetry={scope === 'standalone' ? ids => { void startQuiz(ids, Math.min(ids.length, prefs.testSize), undefined, true); } : undefined} />)
+        : tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={wrapDailyMutation} onCourse={showDailyCourse} resumeExplanation={resumeExplanation} clearResume={setResumeExplanation} checkAnswer={checkAnswer} onFocus={onFocus} studyDays={studyDays} day={day} onTodayTest={startToday} /> : tab === 'library' ? <RailLibrary level={level} words={dailyWords} progress={progress} onBatch={openWordbook} /> : tab === 'profile' ? <><RailProfile level={level} local={!client} showHistory={onHistory} />{accountPanel}{importPanel}</> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} back={onProfile} /> : tab === 'test' ? (
+          <RailTest level={level} pools={pools} today={todayTest} words={wordsById} saved={quiz} awaitingExplanation={Boolean(progress.quizExplanation)} last={progress.tests?.at(-1)} batches={pendingTests}
+            busy={disabled} onStudy={onStudy} resumeCourse={progress.courses?.daily?.day === day && (progress.courses.daily.quiz || progress.courses.daily.explanation) ? () => { if (progress.daily?.session?.explanation) { setResumeExplanation(true); onStudy?.(); } else showDailyCourse(); } : undefined} resume={() => void resumeQuiz()}
+            discard={() => { if (quiz?.kind === 'practice') void mutate(() => ({ ...progress, quiz: null, quizExplanation: undefined })); }}
             start={(ids, count, ordered) => startQuiz(ids, count, undefined, ordered)} startBatch={(ids, batch) => startQuiz(ids, ids.length, batch)} />
       ) : !batchPaused && progress.phase !== 'home' && current ? (
-        <section className="panel study">
-          <div className="row">
-            <span className="tag">{learning ? '새 단어 학습' : '모르는 단어 다시 보기'}</span>
-            <span className="muted">{learning ? `${progress.position + 1} / ${batchWords.length}` : `${progress.reviewIndex + 1} / ${progress.review.length}`}</span>
-          </div>
-          <div className="wordarea">
-            <p className="muted">카드 학습 단계예요. 답안을 입력하지 않아요.</p>
-            <h2 lang="ja">{current.w}</h2>
-            {revealed && <>
-              <p lang="ja" className="reading">{current.r}</p>
-              <p>{current.ko}</p>
-              {current.note && <p className="muted">{current.note}</p>}
-              {!learning && <KanjiDetails key={current.id} text={current.w} />}
-            </>}
-          </div>
-          {!revealed ? <button onClick={() => setRevealed(true)}>읽기·뜻 보기</button> :
-            <RecallActions busy={disabled} onRate={classify} />}
-          <div className="batch-card-shortcuts">
-            <button type="button" className="link" disabled={disabled} onClick={() => setBatchPaused(true)}>묶음 메뉴로</button>
-            <button type="button" className="secondary" disabled={disabled}
-              onClick={onTest}>테스트 탭으로</button>
-          </div>
-        </section>
+        <FocusSession onFocus={onFocus} onPause={() => { setBatchPaused(true); onLibrary(); }} busy={disabled}>
+          <section className="lesson-screen" aria-label="묶음 카드 학습">
+            <div className="lesson-top"><button type="button" className="lesson-close" disabled={disabled} aria-label="묶음 학습 잠시 멈추기" onClick={() => { setBatchPaused(true); onLibrary(); }}><RailIcon name="close" /></button>
+              <strong>{learning ? `${progress.position + 1} / ${batchWords.length}` : `${progress.reviewIndex + 1} / ${progress.review.length}`}</strong></div>
+            <div className="lesson-content"><div className="lesson-type"><RailIcon name="card" /> {learning ? '단어장 · 새 단어 카드' : '단어장 · 모르는 단어 다시 보기'}</div>
+              <div className="lesson-prompt"><h1 lang="ja" className="app-jp-word">{current.w}</h1>
+              {revealed ? <div className="lesson-reading-result" aria-live="polite">
+                {current.r !== current.w && <p lang="ja" className="lesson-kana">{current.r}</p>}
+                <p className="lesson-meaning">{current.ko}</p>{current.note && <p className="lesson-hint">{current.note}</p>}
+                {!learning && <KanjiDetails key={current.id} text={current.w} />}
+              </div> : <p className="lesson-hint">읽기와 뜻을 먼저 떠올려 보세요.</p>}</div>
+            </div>
+            <div className="lesson-dock">{revealed ? <RecallActions busy={disabled} onRate={classify} /> :
+              <div className="lesson-actions"><button className="app-primary" onClick={() => setRevealed(true)}>읽기·뜻 보기 <RailIcon name="arrow" /></button></div>}</div>
+          </section>
+        </FocusSession>
       ) : (
         <>
           <div className="stats">
@@ -557,11 +599,12 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
           <section className="panel">
             <h2>새 단어 카드 학습</h2>
             <p className="muted">처음에 모르는 단어만 2차 테스트에서 다시 만나요.</p>
-            <button disabled={disabled || (!batchWords.length && progress.phase === 'home')} onClick={() => {
+            <button disabled={disabled || (!batchWords.length && progress.phase === 'home' && !progress.courses?.batch?.quiz && !progress.courses?.batch?.explanation)} onClick={() => {
+              if (progress.courses?.batch?.quiz || progress.courses?.batch?.explanation) { setTestOpen('batch'); return; }
               if (progress.phase !== 'home') setBatchPaused(false);
               else void mutate(() => ({ ...progress, phase: 'learn', batchCatalogVersion: 2 })).then(saved => { if (saved) setBatchPaused(false); });
             }}>
-              {progress.phase !== 'home' ? '이어서 카드 학습' : batchWords.length ? '카드 학습 시작' : '모든 단어 학습 완료'}
+              {progress.courses?.batch?.quiz || progress.courses?.batch?.explanation ? '묶음 2차 테스트 이어서' : progress.phase !== 'home' ? '이어서 카드 학습' : batchWords.length ? '카드 학습 시작' : '모든 단어 학습 완료'}
             </button>
           </section>
           <button type="button" className="app-text-btn" disabled={disabled} onClick={onTest}>

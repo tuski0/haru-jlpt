@@ -1,3 +1,4 @@
+import { useCorrectAdvance } from './use-correct-advance';
 import { useEffect } from 'react';
 import { requiresKanjiSpelling, type AnswerMode } from '../lib/japanese';
 import type { Grade } from '../lib/progress';
@@ -60,6 +61,8 @@ export default function RailBatchQuiz({ guided, title, word, feedback, index, co
     return () => window.removeEventListener('keydown', exitOnEscape);
   }, [answer.composing, busy, onPause]);
 
+  function next() { answer.reset(); onNext(); }
+  useCorrectAdvance(feedback?.grade, Boolean(!busy && feedback?.grade.correct), next);
   if (!prompt) return null;
   const feedbackAlt = requiresKanjiSpelling(prompt) || feedback?.mode !== 'reading' ? prompt.r : prompt.w;
 
@@ -84,10 +87,7 @@ export default function RailBatchQuiz({ guided, title, word, feedback, index, co
     <div className={feedback ? `lesson-dock dock-feedback ${feedback.grade.correct ? 'answer-right' : 'answer-wrong'}` : 'lesson-dock'}>
       {feedback ? <>
         <AnswerFeedback word={prompt} grade={feedback.grade} input={feedback.input} alternate={feedbackAlt} retry={guided && !activeRound} />
-        <div className="lesson-actions"><button type="button" autoFocus className="app-primary" disabled={busy} onClick={() => {
-          answer.reset();
-          onNext();
-        }}>다음 <RailIcon name="arrow" /></button></div>
+        <div className="lesson-actions"><button type="button" autoFocus className="app-primary" disabled={busy} onClick={next}>다음 <RailIcon name="arrow" /></button></div>
       </> : <QuizAnswerForm answer={answer} onGrade={onSubmit} onSkip={() => onSubmit('', answer.mode, true)} />}
     </div>
   </section>;

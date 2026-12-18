@@ -3,6 +3,7 @@ import { offset, recordFirstPass, scheduleRecall, type DailyCard } from './spaci
 export { localDay, MASTERY_STEP, type DailyCard } from './spacing.ts';
 import type { AnswerMode } from './japanese.ts';
 import type { Grade, Progress } from './progress.ts';
+import type { Course, CourseRun, SavedExplanation } from './study-cycle.ts';
 import type { Word } from './vocabulary.ts';
 
 export const DAILY_NEW_LIMIT = 10;
@@ -17,10 +18,13 @@ export type DailySession = {
   answers: DailyAnswer[];
   finished: boolean;
   extra?: true;
+  explanation?: DailyAnswer;
 };
 export type DailyResult = { day: string; fresh: number; reviewed: number; correct: number; cardReviews?: number };
 export type DailyProgress = Progress & {
   batchCatalogVersion?: 2;
+  courses?: Partial<Record<Course, CourseRun>>;
+  quizExplanation?: SavedExplanation;
   daily?: {
     cards: Record<string, DailyCard>;
     session: DailySession | null;

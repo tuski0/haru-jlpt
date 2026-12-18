@@ -72,7 +72,7 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
     <StationHeading number="03" name={`${level} · ${words.length.toLocaleString('ko-KR')}개`} title="단어장">
       <button type="button" className="shelf-batch-shortcut" onClick={onBatch}>
         <span><RailIcon name="layers" />30개 묶음 학습</span>
-        <strong>{progress.phase !== 'home' ? '학습 이어가기' : '묶음별로 보기'} <RailIcon name="arrow" /></strong>
+        <strong>{progress.phase !== 'home' || progress.courses?.batch?.quiz || progress.courses?.batch?.explanation ? '학습 이어가기' : '카드 학습 시작'} <RailIcon name="arrow" /></strong>
       </button>
     </StationHeading>
     <section className="app-sheet word-shelf" aria-label="단어 검색과 목록">

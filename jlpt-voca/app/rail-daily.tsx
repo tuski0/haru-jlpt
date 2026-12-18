@@ -1,3 +1,4 @@
+import { useCorrectAdvance } from './use-correct-advance';
 import { useEffect, useMemo, useState } from 'react';
 import { advanceDailyNew, advanceReviewCard, beginDaily, beginExtraReview, DAILY_REVIEW_LIMIT, dailyPlan, dueReviews, gradeDaily, localDay, streakFromDays, type DailyAnswer, type DailyProgress } from '../lib/daily';
 import { questionHint, type Level, type Word } from '../lib/vocabulary';
@@ -26,6 +27,9 @@ type DailyProps = {
   studyDays: readonly string[];
   day: string;
   onTodayTest?: () => void;
+  onCourse: () => void;
+  resumeExplanation: boolean;
+  clearResume: (value: boolean) => void;
 };
 
 const dateLabel = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
@@ -65,17 +69,21 @@ function RouteStamp({ complete = false }: { complete?: boolean }) {
   </span>;
 }
 
-export default function RailDaily({ level, words, archivedWords, progress, busy, canReview, mutate, checkAnswer, onFocus, studyDays, day, onTodayTest }: DailyProps) {
+export default function RailDaily({ level, words, archivedWords, progress, busy, canReview, mutate, checkAnswer, onFocus, studyDays, day, onTodayTest, onCourse, resumeExplanation, clearResume }: DailyProps) {
   const [open, setOpen] = useState(false);
   const [showMisses, setShowMisses] = useState(false);
   const [revealed, setRevealed] = useState(false);
-  const [feedback, setFeedback] = useState<DailyAnswer>();
+  const [shortFeedback, setFeedback] = useState<DailyAnswer>();
   const { prefs } = useStudySettings();
   const active = progress.daily?.session;
+  const feedback = active?.explanation ?? shortFeedback;
+  const course = progress.courses?.daily;
+  const waitingTest = Boolean(course?.quiz || course?.explanation);
+  const ownCourse = Boolean(course && active?.finished && !active.extra && course.day === active.day);
   const plan = dailyPlan(progress, words, day, prefs.dailySize);
   const wordsById = useMemo(() => new Map([...(archivedWords ?? []), ...words].map(word => [word.id, word])), [words, archivedWords]);
   const total = plan.newIds.length + plan.reviewIds.length;
-  const onNew = plan.newIndex < plan.newIds.length;
+  const onNew = !waitingTest && plan.newIndex < plan.newIds.length;
   const newWord = active && wordsById.get(active.newIds[active.newIndex]);
   const review = active && !newWord && wordsById.get(feedback?.id ?? active.reviewIds[active.reviewIndex]);
   const card = newWord || (review && !canReview(review.id) && !feedback ? review : undefined);
@@ -83,10 +91,10 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
   const answerInput = useJapaneseQuizInput(quiz, Boolean(open && quiz && !feedback), busy);
   const quizMode = answerInput.mode;
   const revisit = Boolean(plan.finished && total);
-  const oldSession = plan.day < day && !plan.finished;
+  const oldSession = plan.day < day && !plan.finished || Boolean(waitingTest && course && course.day < day);
   const openSession = !!active && !active.finished;
   const remaining = revisit ? dueReviews(progress, words, day).length : 0;
-  const lessonTitle = !total ? '오늘은 여기까지' : revisit ? '오늘 학습 완료!' : onNew
+  const lessonTitle = waitingTest ? '배운 단어 테스트' : !total ? '오늘은 여기까지' : revisit ? '오늘 학습 완료!' : onNew
     ? `새 단어 ${plan.newIds.length - plan.newIndex}개` : `복습 ${plan.reviewIds.length - plan.reviewIndex}개`;
 
   useEffect(() => {
@@ -102,6 +110,15 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
     return () => window.removeEventListener('keydown', onEscape);
   }, [busy, open, onFocus]);
 
+  useEffect(() => {
+    if (!resumeExplanation) return;
+    clearResume(false);
+    if (!active?.explanation) return;
+    setOpen(true);
+    onFocus(true);
+    window.scrollTo(0, 0);
+  }, [active?.explanation, resumeExplanation, clearResume, onFocus]);
+
   function leave() {
     setOpen(false);
     setShowMisses(false);
@@ -110,8 +127,10 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
   }
 
   async function board(extra = false) {
-    if (busy || !total) return;
-    if ((!extra && plan === active) || await mutate(() => extra
+    if (busy) return;
+    if (!extra && !active?.explanation && (waitingTest || (revisit && ownCourse))) { onCourse(); return; }
+    if (!total && !active?.explanation) return;
+    if ((!extra && (plan === active || active?.explanation)) || await mutate(() => extra
       ? beginExtraReview(progress, words, localDay())
       : beginDaily(progress, words, localDay(), prefs.dailySize))) {
       setFeedback(undefined);
@@ -125,10 +144,14 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
 
   async function advance(remembered: boolean) {
     if (busy) return;
-    if (card && !feedback && await mutate(() => newWord
-      ? advanceDailyNew(progress, localDay(), !remembered)
-      : advanceReviewCard(progress, localDay(), remembered))) {
+    let finished = false;
+    if (card && !feedback && await mutate(() => {
+      const next = newWord ? advanceDailyNew(progress, localDay(), !remembered) : advanceReviewCard(progress, localDay(), remembered);
+      finished = Boolean(next.daily?.session?.finished && !next.daily.session.extra);
+      return next;
+    })) {
       setRevealed(false);
+      if (finished) onCourse();
     }
   }
 
@@ -141,12 +164,24 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
       const next = gradeDaily(progress, submitted, result, localDay(), quizMode);
       if (next === progress) throw new Error('복습 날짜 또는 진행 상태가 달라졌어요. 다시 불러와 주세요.');
       answer = { ...result, input: submitted, id: quiz.id, mode: quizMode };
+      if (!result.correct) return { ...next, daily: { ...next.daily!, session: { ...next.daily!.session!, explanation: answer } } };
       return next;
     })) {
-      setFeedback(answer);
+      setFeedback(answer?.correct ? answer : undefined);
       answerInput.reset();
     }
   }
+
+  async function nextFeedback() {
+    if (!feedback || busy) return;
+    if (active?.explanation && !await mutate(() => {
+      const { explanation: _, ...session } = active;
+      return { ...progress, daily: { ...progress.daily!, session } };
+    })) return;
+    setFeedback(undefined);
+    if (ownCourse) onCourse();
+  }
+  useCorrectAdvance(feedback, Boolean(open && feedback?.correct && !busy), () => void nextFeedback());
 
   if (!open || !active) {
     const route = trainRoute(level);
@@ -169,11 +204,15 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
               <span><small>오늘의 노선</small>{route.name}</span>
             </div>
             <h2 id="mission-title">{lessonTitle}</h2>
-            {(revisit || openSession) && <span className={styles.status}>{revisit ? '도착' : '진행 중'}</span>}
+            {(revisit || openSession) && <span className={styles.status}>{waitingTest ? '테스트 진행 중' : revisit ? '도착' : '진행 중'}</span>}
           </div>
         </div>
         <div className="mission-body">
           <ol className={`lesson-stops ${styles.stops}`} aria-label="오늘의 학습 순서">
+            {waitingTest && course ? <>
+              <li data-stop="1" className="reached"><div><strong>카드 · 복습</strong><span>완료</span></div></li>
+              <li data-stop="2" aria-current="step"><div><strong>타이핑 테스트</strong><span>{course.quiz?.index ?? course.result?.total ?? 0}/{course.quiz?.ids.length ?? course.result?.total ?? 0}</span></div></li>
+            </> : <>
             {!!plan.newIds.length && <li data-stop="1" aria-current={onNew ? 'step' : undefined} className={onNew ? '' : 'reached'}>
               <div><strong>카드로 익히기</strong><span>{plan.newIndex}/{plan.newIds.length}</span></div>
               {onNew && <Meter value={plan.newIndex} total={plan.newIds.length} />}
@@ -182,19 +221,20 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
               <div><strong>모른 단어 복습</strong><span>{plan.reviewIds.length ? `${plan.reviewIndex}/${plan.reviewIds.length}` : onNew ? '모르는 단어만' : '없음'}</span></div>
               {!onNew && !revisit && !!plan.reviewIds.length && <Meter value={plan.reviewIndex} total={plan.reviewIds.length} />}
             </li>
+            </>}
           </ol>
-          {total > 0 && <>
+          {(total > 0 || waitingTest) && <>
           <button className="app-primary mission-action" onClick={() => board()} disabled={busy}>
-            {revisit ? '학습 결과 보기' : openSession ? '이어서 학습' : '학습 시작'}<RailIcon name="arrow" />
+            {waitingTest ? '이어서 학습' : revisit ? '학습 결과 보기' : openSession ? '이어서 학습' : '학습 시작'}<RailIcon name="arrow" />
           </button>
-          {revisit && onTodayTest && <button type="button" className="app-secondary recall-more" disabled={busy} onClick={onTodayTest}>오늘 배운 단어 테스트 <RailIcon name="arrow" /></button>}
-          {remaining > 0 && <button className="app-secondary recall-more" onClick={() => board(true)} disabled={busy}>
+          {revisit && !waitingTest && !ownCourse && onTodayTest && <button type="button" className="app-secondary recall-more" disabled={busy} onClick={onTodayTest}>오늘 배운 단어 테스트 <RailIcon name="arrow" /></button>}
+          {!waitingTest && remaining > 0 && <button className="app-secondary recall-more" onClick={() => board(true)} disabled={busy}>
             {remaining > DAILY_REVIEW_LIMIT ? `남은 복습 ${remaining}개 중 ${DAILY_REVIEW_LIMIT}개 더 풀기` : `남은 복습 ${remaining}개 더 풀기`}
           </button>}
           </>}
         </div>
       </section>
-      <p className="learn-note"><RailIcon name="repeat" />{oldSession ? '지난 학습에서 멈춘 곳부터 이어져요.' : !total ? '복습할 때가 되면 여기에 표시돼요.' : revisit ? '이번 학습 기록을 저장했어요.' : onNew ? '처음부터 아는 단어는 복습에서 빠져요.' : '뜻을 보고 일본어를 떠올려 보세요.'}</p>
+      <p className="learn-note"><RailIcon name="repeat" />{oldSession ? '지난 학습에서 멈춘 곳부터 이어져요.' : waitingTest ? '풀던 테스트 문항부터 이어져요.' : !total ? '복습할 때가 되면 여기에 표시돼요.' : revisit ? '이번 학습 기록을 저장했어요.' : onNew ? '모른 단어만 복습한 뒤, 배운 순서대로 타이핑해요.' : '복습 뒤에는 배운 순서대로 타이핑해요.'}</p>
     </section>;
   }
 
@@ -264,7 +304,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
         <button className="app-primary" onClick={() => setRevealed(true)}>읽기·뜻 보기 <RailIcon name="arrow" /></button>
       </div> : <RecallActions busy={busy} onRate={advance} /> : quiz ? feedback ? <>
         <AnswerFeedback word={quiz} grade={feedback} input={feedback.input} alternate={feedbackAlt} />
-        <div className="lesson-actions"><button type="button" className="app-primary" disabled={busy} onClick={() => setFeedback(undefined)}>다음 <RailIcon name="arrow" /></button></div>
+        <div className="lesson-actions"><button type="button" autoFocus className="app-primary" disabled={busy} onClick={() => void nextFeedback()}>다음 <RailIcon name="arrow" /></button></div>
       </> : <QuizAnswerForm answer={answerInput} onGrade={() => { void grade(); }} onSkip={() => { void grade(true); }} /> : <div className="lesson-actions">{onTodayTest && <button className="app-secondary" type="button" onClick={() => { leave(); onTodayTest(); }}>오늘 배운 단어 테스트</button>}<button className="app-primary" onClick={leave}>학습으로 돌아가기</button></div>}
     </div>
   </section>;

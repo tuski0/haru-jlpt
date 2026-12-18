@@ -10,12 +10,13 @@ const sources: { id: TestPool; label: string }[] = [
   { id: 'all', label: '급수 전체' }, { id: 'learned', label: '학습한 단어' }, { id: 'difficult', label: '어려운 단어' },
 ];
 
-export default function RailTest({ level, pools, today, words, saved, last, batches, busy, resume, start, startBatch, discard, onStudy }: {
+export default function RailTest({ level, pools, today, words, saved, awaitingExplanation, last, batches, busy, resume, start, startBatch, discard, onStudy, resumeCourse }: {
   level: Level;
   pools: Record<TestPool, string[]>;
   today: { ids: string[]; excluded: number };
   words: ReadonlyMap<string, Word>;
   saved: Quiz | null;
+  awaitingExplanation?: boolean;
   last?: TestResult;
   batches: { batch: number; ids: string[] }[];
   busy: boolean;
@@ -24,6 +25,7 @@ export default function RailTest({ level, pools, today, words, saved, last, batc
   startBatch: (ids: string[], batch: number) => void;
   discard: () => void;
   onStudy?: () => void;
+  resumeCourse?: () => void;
 }) {
   const { prefs } = useStudySettings();
   const [pool, setPool] = useState<TestPool>(() => pools.learned.length >= prefs.testSize ? 'learned' : 'all');
@@ -35,6 +37,7 @@ export default function RailTest({ level, pools, today, words, saved, last, batc
 
   return <div className="rail-test station-workspace">
     <StationHeading number="02" name={`${level} · 기억 확인`} title="타이핑 테스트" note="한국어 뜻을 보고 일본어 단어를 써 보세요." />
+    {!saved && awaitingExplanation && <section className="app-sheet test-setup"><h2>마지막 오답 풀이</h2><button type="button" className="app-primary" disabled={busy} onClick={resume}>이어서 테스트</button></section>}
     {saved ? <section className="app-sheet test-setup pass-card">
       <StationSign icon="type">진행 중인 테스트</StationSign>
       <div className="section-split"><h2>풀던 테스트</h2><strong>{savedDone} / {savedTotal}</strong></div>
@@ -52,8 +55,8 @@ export default function RailTest({ level, pools, today, words, saved, last, batc
       <p>{today.ids.length ? '오늘의 학습에서 본 순서 그대로, 답안을 미리 보지 않고 풀어요.'
         : today.excluded ? '오늘 완료한 단어 중 타이핑으로 채점할 수 있는 항목이 없어요.'
         : '오늘의 학습을 마치면, 본 단어를 같은 순서로 테스트할 수 있어요.'}</p>
-      {today.ids.length > 0 && <button className="app-primary" type="button" disabled={busy} onClick={() => start(today.ids, today.ids.length, true)}>
-        오늘 배운 단어 테스트 · {today.ids.length}문항 <RailIcon name="arrow" />
+      {today.ids.length > 0 && <button className="app-primary" type="button" disabled={busy} onClick={resumeCourse ?? (() => start(today.ids, today.ids.length, true))}>
+        {resumeCourse ? '오늘 배운 단어 테스트 이어서' : '오늘 배운 단어 테스트'} · {today.ids.length}문항 <RailIcon name="arrow" />
       </button>}
       {!today.ids.length && !today.excluded && onStudy && <button className="app-primary" type="button" disabled={busy} onClick={onStudy}>오늘의 학습으로 <RailIcon name="arrow" /></button>}
       {today.ids.length > 0 && today.excluded > 0 && <p>정답을 하나로 구분하기 어려운 {today.excluded}개는 제외했어요.</p>}

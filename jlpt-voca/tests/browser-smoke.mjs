@@ -525,8 +525,7 @@ try {
   await click('정답 확인');
   await body('정답이에요!');
   await noSchedule();
-  await verifyResponsiveAction('.dock-feedback .app-primary');
-  await nextAnswer();
+  // Correct review advances without a second action.
   await body('파랑, 파란색');
   assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
   assert.equal(await evaluate("document.querySelector('.answer-input-head button')"), null);
@@ -556,8 +555,37 @@ try {
   assert.equal(await evaluate(`new URL(document.querySelector('.answer-feedback .word-issue-link').href).pathname`), '/tuski0/haru-jlpt/issues/new');
   const autoMarked = (await readSaved()).daily;
   assert.equal(autoMarked.cards[autoMarked.session.reviewIds[2]].marked, true);
+  await verifyResponsiveAction('.dock-feedback .app-primary'); // The last miss stays readable.
+  await sleep(1700);
+  await body('읽기는 맞아요.');
+  await call('Page.reload'); await body('이어서 학습'); await click('이어서 학습');
+  await body('읽기는 맞아요.');
+  const pinnedStandalone = (await readSaved()).quiz;
+  assert.ok(pinnedStandalone && pinnedStandalone.index === 1);
   await nextAnswer();
+  await body('오늘 배운 단어 테스트');
+  assert.equal(await evaluate("document.querySelector('.rail-nav, .lesson-complete')"), null);
+  const orderedCourse = (await readSaved()).courses.daily.quiz.ids;
+  const courseLevel = dataset.filter(w => w.levels.includes('N5'));
+  const eligibleOrder = firstLesson.newIds.filter(id => questionHint(byId.get(id), courseLevel).eligible);
+  assert.deepEqual(orderedCourse, eligibleOrder);
+  await lessonCount(`1 / ${orderedCourse.length}`);
+  for (let i=0; i<orderedCourse.length; i++) {
+    if (i === 1) {
+      await call('Page.reload'); await body('이어서 학습'); await click('이어서 학습');
+      await lessonCount(`2 / ${orderedCourse.length}`);
+    }
+    const w = byId.get(orderedCourse[i]);
+    assert.equal(await evaluate("document.querySelector('.lesson-prompt h1').innerText"), w.ko);
+    await typeText('rail-answer', /\p{Script=Han}/u.test(w.w) && !w.readingOnly ? w.w : w.r);
+    await click('정답 확인');
+    await body('정답이에요!');
+    if (i > 0 && i < orderedCourse.length-1) await nextAnswer(); // optional fast-forward
+    if (i < orderedCourse.length-1) await lessonCount(`${i+2} / ${orderedCourse.length}`);
+  }
   await body('한 역 더 도착!');
+  assert.deepEqual((await readSaved()).quiz,pinnedStandalone);
+  await click('학습으로 돌아가기');
   const completed = (await readSaved()).daily;
   assert.deepEqual(completed.session.reviewIds.map(id => completed.cards[id].due), [3, 3, 1].map(n => plusDays(completed.session.day, n)));
   assert.equal(completed.history.at(-1).correct, 2);
@@ -662,11 +690,13 @@ try {
   assert.equal((await readSaved()).quiz, null);
 
   // A newly started input test must not replace an unfinished card-learning phase.
+  await body('테스트를 마쳤어요.');
+  await click('테스트 메뉴로');
   await enterBatch();
-  await click('카드 학습 시작');
-  await body('카드 학습 단계예요');
+  await body('단어장 · 새 단어 카드');
   assert.equal(await evaluate("document.querySelector('#rail-answer')"), null);
-  await click('테스트 탭으로');
+  await evaluate("document.querySelector('.lesson-close').click()");
+  await enterTest();
   await evaluate("document.querySelector('.test-other-scopes summary').click()");
   await click('학습한 단어');
   await click('테스트 시작');
@@ -688,6 +718,8 @@ try {
     await noSchedule();
     await nextAnswer();
   }
+  await body('테스트를 마쳤어요.');
+  await click('테스트 메뉴로');
   await body('최근 테스트 결과');
   const stateAfterBatch = await readSaved();
   assert.equal(stateAfterBatch.quiz, null);
@@ -797,8 +829,7 @@ try {
   await click('학습'); await body('1일 연속 학습');
   await assertWeek(1, true); // N5's completion is still checked on N4 before any N4 lesson.
   await enterBatch();
-  await body('30개 묶음');
-  await click('카드 학습 시작');
+  await body('단어장 · 새 단어 카드');
   // N4's original batch 1 has 29 active entries after reviewed deduplication.
   const n4BatchLength = 29;
   for (let i = 0; i < n4BatchLength; i++) {
@@ -806,22 +837,22 @@ try {
     await click('읽기·뜻 보기');
     await click(i === 0 ? hard : easy);
   }
-  await click('묶음 2차 테스트 보기');
-  await body('1번째 묶음 2차 테스트');
+  await body('30개 묶음 입력 테스트');
+  assert.equal(await evaluate("document.querySelector('.rail-nav')"), null);
   const savedN4 = await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N4')).state");
   assert.equal(savedN4.phase, 'home');
   assert.deepEqual(savedN4.review, []);
   assert.deepEqual(savedN4.daily?.cards ?? {}, {});
   const pendingMissIds = Object.keys(savedN4.difficult);
   assert.equal(pendingMissIds.length, 1);
-  await click('1번째 묶음 2차 테스트');
   let n4 = await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N4')).state");
-  assert.deepEqual(n4.quiz.ids, pendingMissIds);
+  assert.deepEqual(n4.courses.batch.quiz.ids, pendingMissIds);
   await click('모르겠어요');
   await body('정답을 확인해 보세요.');
   await noSchedule();
   await nextAnswer();
-  await body('테스트를 마쳤어요.');
+  await body('한 묶음을 마쳤어요!');
+  await click('단어장으로 돌아가기');
   n4 = await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N4')).state");
   assert.equal(n4.daily.cards[pendingMissIds[0]].due, plusDays(completed.session.day, 1));
   await click('학습');
@@ -835,8 +866,10 @@ try {
     await lessonCount(`${i + 1} / 10`);
     await click('읽기·뜻 보기'); await click('기억했어요');
   }
-  await body('한 역 더 도착!');
-  await click('학습으로 돌아가기');
+  await body('오늘 배운 단어 테스트');
+  // No card or miss repeated in a review round; the ordered spelling test opens directly.
+  assert.equal(await evaluate("document.querySelector('.rail-nav')"), null);
+  await evaluate("document.querySelector('.batch-quiz .lesson-close').click()");
   await body('1일 연속 학습');
   await assertWeek(1, true); // Finishing two levels on the same date never adds a second check.
 
