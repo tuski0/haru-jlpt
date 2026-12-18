@@ -158,6 +158,31 @@ try {
     await changeViewport(390, 844);
   }
   await verifyResponsiveAction('.mission-card .app-primary');
+  // A grade changes the train itself, not just a tint. Every target remains operable
+  // above the fixed bottom navigation on the smallest supported screen.
+  await changeViewport(320, 640);
+  const trainShapes = new Set();
+  for (const grade of ['N4', 'N3', 'N2', 'N1', 'N5']) {
+    await level(grade);
+    await until(`No route illustration for ${grade}`, () => evaluate(`!!document.querySelector('svg[data-train="${grade}"]')`));
+    const result = await evaluate(`(() => {
+      const hero = document.querySelector('.route-hero');
+      const badge = hero.querySelector('strong');
+      const action = document.querySelector('.mission-action');
+      const nav = document.querySelector('.rail-nav');
+      const car = hero.querySelector('svg[data-train] > g:last-of-type');
+      return { grade: badge.textContent, font: parseFloat(getComputedStyle(badge).fontSize),
+        shape: [...car.querySelectorAll('path')].map(p => p.getAttribute('d')).join('|'),
+        visible: action.getBoundingClientRect().bottom <= nav.getBoundingClientRect().top,
+        overflow: document.documentElement.scrollWidth > innerWidth };
+    })()`);
+    assert.equal(result.grade, grade);
+    assert.ok(result.font >= 26 && result.shape.length > 40 && result.visible && !result.overflow, `Readable overview on ${grade}`);
+    trainShapes.add(result.shape);
+  }
+  assert.equal(trainShapes.size, 5);
+  await changeViewport(390, 844);
+
   await click('목표 급수');
   await verifyResponsiveAction('.grade-options button:first-child');
   await verifyResponsiveAction('.grade-options button:last-child');

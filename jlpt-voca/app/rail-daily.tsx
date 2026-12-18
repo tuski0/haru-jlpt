@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { advanceDailyNew, advanceReviewCard, beginDaily, beginExtraReview, DAILY_REVIEW_LIMIT, dailyPlan, dueReviews, gradeDaily, localDay, type DailyAnswer, type DailyProgress } from '../lib/daily';
-import { questionHint, type Word } from '../lib/vocabulary';
+import { advanceDailyNew, advanceReviewCard, beginDaily, beginExtraReview, DAILY_REVIEW_LIMIT, dailyPlan, dueReviews, gradeDaily, localDay, streakFromDays, type DailyAnswer, type DailyProgress } from '../lib/daily';
+import { questionHint, type Level, type Word } from '../lib/vocabulary';
 import type { Grade } from '../lib/progress';
 import { Meter, RailIcon } from './rail-design';
 import { expectedAnswer, requiresKanjiSpelling, type AnswerMode } from '../lib/japanese';
@@ -8,12 +8,12 @@ import { QuizAnswerForm, QuizModePicker, useJapaneseQuizInput } from './japanese
 import AnswerFeedback from './answer-feedback';
 import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
-import RailLandscape from './rail-landscape';
-import { StreakBadge } from './rail-profile';
+import RailLandscape, { trainRoute } from './rail-landscape';
+import styles from './rail-home.module.css';
 import { useStudySettings } from './study-settings';
 
 type DailyProps = {
-  level: string;
+  level: Level;
   words: Word[];
   archivedWords?: Word[];
   progress: DailyProgress;
@@ -129,27 +129,36 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
   }
 
   if (!open || !active) {
+    const route = trainRoute(level);
+    const streak = streakFromDays(studyDays, day);
     return <section className="learn-screen">
-      <div className="view-intro learn-intro">
-        <div className="learn-kicker-row"><p className="view-kicker">{dateLabel.format(new Date())}</p><StreakBadge days={studyDays} today={day} /></div>
-        <h1>오늘의 학습</h1>
+      <div className={`view-intro learn-intro ${styles.intro}`}>
+        <div><p className="view-kicker">{dateLabel.format(new Date())}</p><h1>오늘의 학습</h1></div>
+        <div className={styles.streak} data-completed={studyDays.includes(day)}>
+          <span className={styles.flame}><RailIcon name="flame" /></span>
+          <span><b>{streak}</b>일 연속 학습</span>
+        </div>
       </div>
       <section className="mission-card" aria-labelledby="mission-title">
-        <div className="route-hero">
-          <RailLandscape />
-          <div>
-            <span className="mission-status">{level} · {revisit ? '도착' : openSession ? '진행 중' : '오늘의 목표'}</span>
+        <div className={`route-hero ${styles.hero}`} style={{ backgroundColor: route.sky }}>
+          <RailLandscape level={level} />
+          <div className={styles.heroCopy}>
+            <div className={styles.routeLabel} style={{ color: route.ink }}>
+              <strong className={styles.grade}>{level}</strong>
+              <span><small>오늘의 노선</small>{route.name}</span>
+            </div>
             <h2 id="mission-title">{lessonTitle}</h2>
+            {(revisit || openSession) && <span className={styles.status}>{revisit ? '도착' : '진행 중'}</span>}
           </div>
         </div>
         <div className="mission-body">
-          <ol className="lesson-stops">
-            {!!plan.newIds.length && <li aria-current={onNew ? 'step' : undefined} className={onNew ? '' : 'reached'}>
+          <ol className={`lesson-stops ${styles.stops}`} aria-label="오늘의 학습 순서">
+            {!!plan.newIds.length && <li data-stop="1" aria-current={onNew ? 'step' : undefined} className={onNew ? '' : 'reached'}>
               <div><strong>카드로 익히기</strong><span>{plan.newIndex}/{plan.newIds.length}</span></div>
               {onNew && <Meter value={plan.newIndex} total={plan.newIds.length} />}
             </li>}
-            <li aria-current={!onNew && !revisit && total ? 'step' : undefined} className={revisit ? 'reached' : ''}>
-              <div><strong>모른 단어 복습</strong><span>{plan.reviewIds.length ? `${plan.reviewIndex}/${plan.reviewIds.length}` : onNew ? '카드 학습 후' : '없음'}</span></div>
+            <li data-stop={plan.newIds.length ? 2 : 1} aria-current={!onNew && !revisit && total ? 'step' : undefined} className={revisit ? 'reached' : ''}>
+              <div><strong>모른 단어 복습</strong><span>{plan.reviewIds.length ? `${plan.reviewIndex}/${plan.reviewIds.length}` : onNew ? '모르는 단어만' : '없음'}</span></div>
               {!onNew && !revisit && !!plan.reviewIds.length && <Meter value={plan.reviewIndex} total={plan.reviewIds.length} />}
             </li>
           </ol>

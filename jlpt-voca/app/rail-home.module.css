@@ -1,0 +1,36 @@
+/* The home is a daily departure board. Keep its primary action above mobile navigation. */
+.intro.intro { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.intro p { margin: 0 0 4px; }
+.streak { display: inline-flex; flex: none; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; background: #f8eee4; color: #714129; border: 1px solid #e6d6c6; border-radius: 15px; font-size: 15px; font-weight: 720; line-height: 1; white-space: nowrap; }
+.streak[data-completed=true] { color: #853312; background: #ffead0; border-color: #edc599; }
+.streak b { font-size: 31px; font-weight: 820; font-variant-numeric: tabular-nums; letter-spacing: -.045em; }
+.flame { width: 32px; height: 32px; display: grid; place-items: center; background: #fffaf3; border-radius: 10px; }
+.flame svg { width: 23px; height: 23px; }
+.hero.hero { isolation: isolate; overflow: hidden; min-height: 150px; padding: 19px 26px; background-image: none; }
+.hero svg { width: min(66%, 350px); }
+.heroCopy { width: fit-content; }
+.routeLabel { display: flex; gap: 9px; align-items: center; white-space: nowrap; font-size: 14px; font-weight: 760; line-height: 1.18; }
+.routeLabel small { display: block; padding-bottom: 2px; font-size: 11px; font-weight: 650; }
+.grade { display: inline-grid; place-items: center; min-width: 58px; height: 43px; padding: 0 5px; border-radius: 9px; border: 2px solid currentColor; background: #ffffff9e; font-size: 31px; font-weight: 830; letter-spacing: -.06em; line-height: 1; }
+.heroCopy h2 { margin-top: 9px; }
+.status { color: #485063; display: inline-block; font-size: 12px; font-weight: 650; }
+@media (max-width: 680px) {
+  .hero.hero { min-height: 124px; padding: 13px 18px 18px; }
+  .grade { min-width: 51px; height: 39px; font-size: 28px; }
+  .streak { padding: 6px 9px 6px 6px; font-size: 13px; gap: 6px; }
+  .streak b { font-size: 26px; }
+  .flame { width: 25px; height: 28px; }
+  .flame svg { width: 20px; height: 20px; }
+}
+@media (max-width: 400px) {
+  .hero.hero { padding-left: 14px; }
+  .hero svg { width: 58%; }
+  .routeLabel { gap: 6px; font-size: 12px; }
+  .intro.intro { gap: 5px; }
+  .streak { gap: 4px; font-size: 12px; }
+}
+.stops.stops li { padding-left: 35px; }
+.stops.stops li::before { content: attr(data-stop); z-index: 1; left: 0; top: 0; display: grid; place-items: center; width: 23px; height: 23px; box-sizing: border-box; border-width: 1px; color: #73778a; background: #f4f3f6; font-size: 12px; font-weight: 780; line-height: 1; }
+.stops.stops li:not(:last-child)::after { left: 11px; top: 20px; bottom: -20px; }
+.stops.stops li[aria-current=step]::before { background: #514075; border-color: #514075; color: #fff; box-shadow: 0 0 0 3px #eee9f6; }
+.stops.stops li.reached::before { content: '✓'; color: #306548; background: #e5efe7; border-color: #9cb4a3; }
