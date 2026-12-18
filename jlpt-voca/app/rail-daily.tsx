@@ -217,7 +217,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
           {!newWord && <KanjiDetails key={card.id} text={card.w} />}
         </div> : <p className="lesson-hint">읽기와 뜻을 먼저 떠올려 보세요.</p>}
       </div> : quiz ? <div className="lesson-prompt">
-        {!feedback && <p className="lesson-instruction">{quizMode === 'reading' ? (answerInput.romaji ? '영문으로 읽기를 입력하면 가나로 바뀌어요.' : '히라가나나 가타카나로 읽기를 입력하세요.') : '뜻에 맞는 일본어 표기를 써 보세요.'}</p>}
+        {!feedback && <p className="lesson-instruction">{quizMode === 'reading' ? (answerInput.romaji ? '영문으로 읽기를 입력하면 가나로 바뀌어요.' : '히라가나나 가타카나로 읽기를 입력하세요.') : (answerInput.romaji ? '발음을 입력하고 뜻에 맞는 표기를 고르세요.' : '뜻에 맞는 일본어 표기를 써 보세요.')}</p>}
         <h1 className="app-kr-word">{quiz.ko}</h1>
         {hint && <p className="lesson-hint lesson-clue">힌트 · <strong>{hint}</strong></p>}
         {feedback && <KanjiDetails key={quiz.id} text={quiz.w} />}

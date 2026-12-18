@@ -72,3 +72,19 @@
   padding-top: 17px; margin-top: 16px; border-top: 1px solid var(--line);
 }
 .batch-card-shortcuts button { min-height: 44px; }
+
+.spelling-choices {
+  display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-inline: contain;
+  padding: 2px 2px 5px; min-width: 0; max-width: 100%;
+}
+.spelling-choices button {
+  flex: none; min-width: 46px; min-height: 44px; border: 1px solid #d9d0ec;
+  border-radius: 9px; padding: 5px 10px; background: #f5f1fc; color: #322659;
+  white-space: nowrap; font-size: 16px;
+}
+.spelling-choices button:hover { background: #e9e1fa; }
+.spelling-choices .keep-kana { font-size: 13px; background: white; }
+@media (max-width: 680px) {
+  .lesson-screen.has-os-keyboard:has(.spelling-choices) { padding-bottom: 248px; }
+  .spelling-choices { padding-bottom: 2px; }
+}

@@ -1,5 +1,7 @@
 import { useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { editKana, isKanaReading, previewReading, readingOptions, type AnswerMode, type KanaEdit } from '../lib/japanese';
+import catalog from '../jlpt-words.json';
+import { buildSpellingIndex, lookupSpellings } from '../lib/spelling-candidates';
 import type { Word } from '../lib/vocabulary';
 import KanaPad from './kana-pad';
 import { RailIcon } from './rail-design';
@@ -7,8 +9,13 @@ import { useStudySettings } from './study-settings';
 import { useQuizKeyboard } from './use-quiz-keyboard';
 import './kana-pad.css';
 
+const latin = /[a-z]/i;
+const hasLatin = (value: string) => latin.test(value.normalize('NFKC'));
+let spellingIndex: ReturnType<typeof buildSpellingIndex> | undefined;
+
 export function useJapaneseQuizInput(word: Word | undefined | null | false, active: boolean, busy: boolean) {
   const [input, setInput] = useState('');
+  const [committed, setCommitted] = useState(false);
   const [mode, setMode] = useState<AnswerMode>('reading');
   const { prefs } = useStudySettings();
   const composing = useRef(false);
@@ -18,8 +25,15 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
   const readingAvailable = Boolean(word && readingOptions(word).length);
   const spellingAvailable = !word || !word.readingOnly;
   const modeInUse = !spellingAvailable && readingAvailable ? 'reading' : readingAvailable ? mode : 'spelling';
-  const draft = modeInUse === 'reading' && prefs.romaji ? previewReading(input) : undefined;
-  const ready = !isComposing && Boolean(input.trim()) && (draft?.complete ?? (modeInUse !== 'reading' || isKanaReading(input)));
+  const reading = modeInUse === 'reading';
+  const roman = hasLatin(input);
+  const draft = prefs.romaji && (reading || (!committed && roman)) ? previewReading(input) : undefined;
+  const kana = draft?.complete ? draft.kana : !roman && isKanaReading(input) ? input : '';
+  const offer = active && prefs.romaji && !reading && !isComposing && !committed && Boolean(kana);
+  const spellings = offer ? lookupSpellings(spellingIndex ??= buildSpellingIndex(catalog.words), kana)
+    .filter(form => form !== kana && form !== input) : [];
+  const ready = !isComposing && Boolean(input.trim()) &&
+    (reading ? (draft?.complete ?? isKanaReading(input)) : (!prefs.romaji || !roman || committed));
   const showKana = active && modeInUse === 'reading' && prefs.appKana;
   const keyboardViewport = useQuizKeyboard(active && !showKana, field);
   const style = keyboardViewport ? {
@@ -29,6 +43,7 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
 
   function reset() {
     setInput('');
+    setCommitted(false);
     composing.current = false;
     setIsComposing(false);
     caret.current = { start: 0, end: 0 };
@@ -38,6 +53,20 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
     field.current?.blur();
     setMode(next);
     reset();
+  }
+  function changeInput(value: string) {
+    setCommitted(false);
+    setInput(value);
+  }
+  function selectSpelling(form: string) {
+    if (busy || composing.current) return;
+    setCommitted(true);
+    setInput(form);
+    caret.current = { start: form.length, end: form.length };
+    field.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      if (field.current?.value === form) field.current.setSelectionRange(form.length, form.length);
+    });
   }
   function updateCaret(inputField: HTMLInputElement) {
     caret.current = { start: inputField.selectionStart ?? inputField.value.length, end: inputField.selectionEnd ?? inputField.value.length };
@@ -54,7 +83,7 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
   }
 
   return {
-    input, setInput, mode: modeInUse, readingAvailable, spellingAvailable, busy, choose, showKana, romaji: prefs.romaji, reset, composing, isComposing, setIsComposing,
+    input, changeInput, selectSpelling, spellings, plainKana: offer && roman ? kana : '', mode: modeInUse, readingAvailable, spellingAvailable, busy, choose, showKana, romaji: prefs.romaji, reset, composing, isComposing, setIsComposing,
     ready, draft, field, updateCaret, tapKana, style,
     classNames: [showKana && 'use-kana-pad', keyboardViewport && 'has-os-keyboard'].filter(Boolean).join(' '),
   };
@@ -84,17 +113,17 @@ export function QuizAnswerForm({ answer, onGrade, onSkip }: {
     <div className="answer-input-head">
       <label htmlFor="rail-answer">{reading ? '일본어 읽기 답안' : '일본어 답안'}</label>
     </div>
-    <input ref={answer.field} id="rail-answer" lang={reading && answer.romaji && !answer.showKana ? 'en' : 'ja'} maxLength={200}
-      placeholder={reading ? (answer.romaji ? '영문 또는 가나 입력' : '히라가나 또는 가타카나 입력') : '일본어 표기 입력'}
+    <input ref={answer.field} id="rail-answer" lang={answer.romaji && !answer.showKana ? 'en' : 'ja'} maxLength={200}
+      placeholder={reading ? (answer.romaji ? '영문 또는 가나 입력' : '히라가나 또는 가타카나 입력') : (answer.romaji ? '발음을 영문으로 입력하거나 일본어 표기 입력' : '일본어 표기 입력')}
       inputMode={answer.showKana ? 'none' : 'text'} value={answer.input}
       onCompositionStart={() => { answer.composing.current = true; answer.setIsComposing(true); }}
       onCompositionEnd={event => {
         answer.composing.current = false;
         answer.setIsComposing(false);
-        answer.setInput(event.currentTarget.value);
+        answer.changeInput(event.currentTarget.value);
         answer.updateCaret(event.currentTarget);
       }}
-      onChange={event => { answer.setInput(event.target.value); answer.updateCaret(event.target); }}
+      onChange={event => { answer.changeInput(event.target.value); answer.updateCaret(event.target); }}
       onSelect={event => answer.updateCaret(event.currentTarget)}
       autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
     {answer.draft && answer.input.trim() && !answer.isComposing && <div className={answer.draft.complete ? 'kana-preview' : 'kana-preview unfinished'}>
@@ -103,7 +132,15 @@ export function QuizAnswerForm({ answer, onGrade, onSkip }: {
     </div>}
     {reading && !answer.romaji && answer.input.trim() && !answer.isComposing && !answer.ready && <p className="native-key-hint">자동 변환이 꺼져 있어요. 가나로 입력해 주세요.</p>}
     {answer.showKana && <KanaPad disabled={answer.busy} onKey={answer.tapKana} />}
-    {!reading && <p className="native-key-hint">한자 표기는 기기 일본어 키보드를 써요.</p>}
+    {(answer.spellings.length > 0 || answer.plainKana) && <div className="spelling-choices" role="group" aria-label="일본어 표기 변환 후보">
+      {answer.spellings.map(form => <button key={form} type="button" lang="ja" disabled={answer.busy}
+        onPointerDown={event => event.preventDefault()} onClick={() => answer.selectSpelling(form)}>{form}</button>)}
+      {answer.plainKana && <button type="button" className="keep-kana" disabled={answer.busy}
+        onPointerDown={event => event.preventDefault()} onClick={() => answer.selectSpelling(answer.plainKana)}>가나 그대로</button>}
+    </div>}
+    {!reading && !answer.input.trim() && <p className="native-key-hint">{answer.romaji
+      ? '발음을 치고 후보를 고르거나 일본어 표기를 직접 입력해요.'
+      : '한자 표기는 기기 일본어 키보드를 써요.'}</p>}
     <div className="lesson-actions">
       {onSkip && <button className="app-secondary" type="button" disabled={answer.busy || answer.isComposing} onClick={onSkip}>모르겠어요</button>}
       <button className="app-primary" form="rail-quiz-form" type="submit" disabled={answer.busy || !answer.ready}>정답 확인 <RailIcon name="arrow" /></button>

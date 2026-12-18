@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { editKana, gradeJapanese, isAnswerMode, previewReading, toHiragana, toKatakana } from '../lib/japanese.ts';
+import { buildSpellingIndex, lookupSpellings } from '../lib/spelling-candidates.ts';
 import type { Word } from '../lib/vocabulary.ts';
 
 const { words } = JSON.parse(readFileSync(new URL('../jlpt-words.json', import.meta.url), 'utf8')) as { words: Word[] };
@@ -71,4 +72,18 @@ test('turning off automatic conversion accepts kana but not romanized input', ()
   assert.equal(gradeJapanese(target, 'あう', 'reading', false).correct, true);
   assert.equal(gradeJapanese(target, 'アウ', 'reading', false).correct, true);
   assert.equal(gradeJapanese(target, 'au', 'reading', true).correct, true);
+});
+
+test('kana candidates are dictionary-wide, exact and independent from the target answer', () => {
+  const index = buildSpellingIndex(words);
+  assert.deepEqual(new Set(lookupSpellings(index, previewReading('hashi').kana)), new Set(['橋', '箸', '端']));
+  assert.deepEqual(lookupSpellings(index, 'ハシ'), lookupSpellings(index, 'はし'));
+  assert.deepEqual(lookupSpellings(index, 'has'), []);
+  assert.deepEqual(lookupSpellings(index, 'はしの'), []);
+  const target = words.find(word => word.w === '会う')!;
+  const variants = lookupSpellings(index, previewReading('au').kana);
+  assert.ok(variants.includes('会う') && variants.includes('合う'));
+  assert.equal(gradeJapanese(target, '合う', 'spelling').correct, false);
+  assert.equal(gradeJapanese(target, '会う', 'spelling').correct, true);
+  assert.equal(gradeJapanese(target, 'au', 'spelling').correct, false);
 });

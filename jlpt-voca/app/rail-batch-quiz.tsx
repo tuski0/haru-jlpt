@@ -72,7 +72,7 @@ export default function RailBatchQuiz({ guided, title, word, feedback, index, co
         {!feedback && <QuizModePicker answer={answer} />}
       </div>
       <div className="lesson-prompt">
-        {!feedback && <p className="lesson-instruction">{answer.mode === 'reading' ? (answer.romaji ? '영문으로 읽기를 입력하면 가나로 바뀌어요.' : '히라가나나 가타카나로 읽기를 입력하세요.') : '뜻에 맞는 일본어 표기를 써 보세요.'}</p>}
+        {!feedback && <p className="lesson-instruction">{answer.mode === 'reading' ? (answer.romaji ? '영문으로 읽기를 입력하면 가나로 바뀌어요.' : '히라가나나 가타카나로 읽기를 입력하세요.') : (answer.romaji ? '발음을 입력하고 뜻에 맞는 표기를 고르세요.' : '뜻에 맞는 일본어 표기를 써 보세요.')}</p>}
         <h1 className="app-kr-word">{prompt.ko}</h1>
         {!feedback && hint && <p className="lesson-hint lesson-clue">힌트 · <strong>{hint}</strong></p>}
         {feedback && (!guided || !!activeRound) && <KanjiDetails key={prompt.id} text={prompt.w} />}

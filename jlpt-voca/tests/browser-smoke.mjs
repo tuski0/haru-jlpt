@@ -345,6 +345,7 @@ try {
   await hardwareKey('u');
   await readValue('au');
   await seesKana('あう');
+  assert.equal(await evaluate("document.querySelector('.spelling-choices')"), null);
   await until('Romaji preview moved native confirm underneath the keyboard', () => evaluate("document.querySelector('button[form=rail-quiz-form]').getBoundingClientRect().bottom <= 512"));
   await evaluate(`document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'));`);
   await until('Focus layout did not reset after blur', () => evaluate("document.querySelector('.has-os-keyboard') === null"));
@@ -456,8 +457,27 @@ try {
   await body('파랑, 파란색');
   await click('표기');
   assert.equal(await evaluate("document.querySelector('.batch-quiz .quiz-modes button[aria-pressed=true]').innerText"), '표기');
-  await typeText('rail-answer', '青');
-  assert.equal(await evaluate("document.querySelector('.kana-preview')"), null);
+  await evaluate("document.querySelector('#rail-answer').focus()");
+  await evaluate(`(() => {
+    const fake = Object.assign(new EventTarget(), { height: 505, offsetTop: 0, scale: 1 });
+    Object.defineProperty(window, 'visualViewport', { value: fake, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+  })()`);
+  for (const letter of 'hashi') await hardwareKey(letter);
+  await seesKana('はし');
+  await readValue('hashi');
+  assert.deepEqual(new Set(await evaluate(`Array.from(document.querySelectorAll('.spelling-choices button[lang=ja]'), b => b.textContent)`)), new Set(['橋', '箸', '端']));
+  assert.equal(await evaluate("document.querySelector('button[form=rail-quiz-form]').disabled"), true);
+  assert.equal(await evaluate("document.querySelector('.spelling-choices').getBoundingClientRect().bottom <= 505 && document.querySelector('button[form=rail-quiz-form]').getBoundingClientRect().bottom <= 505"), true);
+  await click('橋');
+  await readValue('橋');
+  assert.equal((await readSaved()).quiz.index, 2); // selecting candidates does not grade
+  await typeText('rail-answer', 'ao');
+  await seesKana('あお');
+  await click('青');
+  await readValue('青');
+  assert.equal(await evaluate("document.querySelector('.kana-preview, .spelling-choices')"), null);
+  await evaluate("document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'));");
   await click('정답 확인');
   await body('정답이에요!');
   await nextAnswer();
