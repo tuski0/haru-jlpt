@@ -299,7 +299,41 @@ try {
   await call('Fetch.disable');
   await click('읽기 다시 불러오기'); await body('スイ');
   await click('획순 다시 불러오기'); await body('그림 기준 4획');
-  console.log('Chromium kanji checks passed: MEXT sequence, independent 30-character directory, configurable lessons and size-change/legacy resume, bounded lookup, official Japanese and Korean search, grade change, mixed legacy and concurrent tab marks, reading/diagram retries, eight viewport widths.');
+  await close();
+  await openGlyph('水');
+  await click('단어로 읽기 연습');
+  await body('단어 1 / 2');
+  assert.equal(await evaluate("document.querySelector('.joyo-recall-word').innerText"), '水');
+  assert.equal(await evaluate("!!document.querySelector('.joyo-recall-answer') || !!document.querySelector('.kanji-readings')"), false);
+  await click('읽기·뜻 확인'); await body('みず');
+  await click('헷갈렸어요'); await body('단어 2 / 2');
+  await until('Missed glyph was not saved', async () => await mark('水') === 'review');
+  await click('읽기·뜻 확인'); await body('すいようび'); await body('수요일');
+  await click('읽을 수 있었어요'); await body('0자 확인 · 1자 다시 보기');
+  await click('한자 화면으로 돌아가기');
+  await until('Reading modal did not close', () => evaluate("!document.querySelector('.kanji-dialog[open]')"));
+  assert.equal(await mark('水'), 'review');
+
+  // Start a fresh, deterministic marked-only queue in the isolated test profile.
+  await evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('haru-jlpt-kanji-mark-v2:') || key.startsWith('haru-jlpt-kanji-progress-v1:')) localStorage.removeItem(key);
+    }
+    localStorage.setItem('haru-jlpt-kanji-mark-v2:local:水', 'review');
+    localStorage.setItem('haru-jlpt-kanji-mark-v2:local:一', 'seen');
+  })()`);
+  await call('Page.reload'); await body('오늘의 학습'); await openNav('한자');
+  await click('다시 볼 한자만 시작'); await body('한자 1 / 1');
+  assert.equal(await evaluate("document.querySelector('.joyo-recall-word').innerText"), '水');
+  await click('읽기·뜻 확인'); await click('읽을 수 있었어요'); await body('단어 2 / 2');
+  assert.equal(await mark('水'), 'review');
+  await click('읽기·뜻 확인'); await click('읽을 수 있었어요'); await body('1자 확인 · 0자 다시 보기');
+  await until('Completed glyph was not removed from review', async () => await mark('水') === 'seen');
+  assert.equal(await mark('一'), 'seen');
+  await click('한자 화면으로 돌아가기');
+  await until('Review shortcut did not clear', () => evaluate("!document.querySelector('.joyo-review-start')"));
+  assert.equal((await cursor()).glyph, '日');
+  console.log('Chromium kanji checks passed: MEXT sequence, independent 30-character directory, configurable lessons and size-change/legacy resume, bounded lookup, official Japanese and Korean search, grade change, mixed legacy and concurrent tab marks, reading/diagram retries, word recall and marked-only review, eight viewport widths.');
 } finally {
   sockets.forEach(socket => socket.close()); browser.kill(); next?.kill();
   await sleep(260);

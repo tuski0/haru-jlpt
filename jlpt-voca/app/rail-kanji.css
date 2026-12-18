@@ -138,3 +138,19 @@
 .joyo-grade-list .joyo-batch-head { margin: 0 0 9px; }
 .joyo-grade-list .joyo-batch-head span { white-space: nowrap; }
 @media (min-width: 981px) { .joyo-grade-list .joyo-lesson-grid { grid-template-columns: repeat(10, minmax(0,1fr)); } }
+
+.joyo-recall-start { width: 100%; margin-top: 12px; }
+.joyo-review-intro { margin-bottom: 10px; }
+.joyo-review-intro p, .joyo-recall-prompt { color: var(--muted); font-size: 14px; }
+.joyo-shortcuts .joyo-review-start { color: var(--violet-dark); background: var(--lavender); }
+.joyo-recall h2 { font-size: 20px; margin: 0; }
+.joyo-recall .section-split > span { color: var(--muted); font-size: 13px; }
+.joyo-recall-word {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; align-items: baseline;
+  padding: 20px 12px; margin: 12px 0; border-radius: 12px; background: #f3efff;
+  font-size: clamp(32px, 10vw, 56px); line-height: 1.22; letter-spacing: .01em;
+}
+.joyo-recall-word strong { color: var(--violet-dark); text-decoration: underline; text-underline-offset: .14em; text-decoration-thickness: 2px; }
+.joyo-recall > .app-primary { width: 100%; }
+.joyo-recall-answer { display: grid; text-align: center; gap: 3px; padding: 9px; background: #f9f8fc; border-radius: 10px; }
+.joyo-recall-answer b { font-size: 21px; }
