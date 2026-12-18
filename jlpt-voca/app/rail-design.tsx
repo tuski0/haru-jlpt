@@ -1,6 +1,7 @@
 export const legacyUrl = 'https://tuski0.github.io/haru-jlpt/';
 
 const icons: Record<string, string> = {
+  kanji: 'M2.8 6.5h11.5M8.5 3v3.5m3 0a13 13 0 0 1-8 10m1-6.5c2 4 4 5.3 7 6.5M13 21l4.5-11.5L22 21m-7.5-3.8h6',
   type: 'M3 5h18v14H3ZM6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M9 15h6',
   settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM10 3h4l.6 2.4 1.5.8 2.4-.7 2 3.5-1.8 1.7v2.6l1.8 1.7-2 3.5-2.4-.7-1.5.8-.6 2.4h-4l-.6-2.4-1.5-.8-2.4.7-2-3.5 1.8-1.7v-2.6L3.5 9l2-3.5 2.4.7 1.5-.8L10 3Z',
   chevron: 'm6 9 6 6 6-6',

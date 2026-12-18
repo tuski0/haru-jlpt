@@ -206,7 +206,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .rail-brand small { display: none; }
   .rail-brand-icon { height: 33px; width: 33px; }
   .rail-nav {
-    position: fixed; z-index: 5; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr));
+    position: fixed; z-index: 5; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(5,minmax(0,1fr));
     gap: 5px; border-radius: 0; border: 0; border-top: 1px solid var(--line); background: #fff;
     padding: 5px 10px calc(5px + env(safe-area-inset-bottom));
   }
@@ -421,10 +421,11 @@ body:has(.lesson-mode) .source-footer { display: none; }
 .rail-header-in .grade-trigger span { display: flex; align-items: center; gap: 6px; }
 .rail-header-in .grade-trigger b { margin: 0; }
 .rail-tools .mode-badge { font-size: 12px; font-weight: 550; }
-@media (min-width: 681px) and (max-width: 900px) {
+@media (min-width: 681px) and (max-width: 980px) {
   .rail-header-in { padding-inline: 15px; grid-template-columns: 1fr auto auto; }
   .rail-brand small, .rail-tools .mode-badge { display: none; }
-  .rail-nav button { min-width: 0; padding-inline: 8px; font-size: 14px; white-space: nowrap; }
+  .rail-nav button { flex-direction: column; gap: 3px; min-width: 47px; padding: 3px 6px; font-size: 13px; line-height: 1.2; white-space: nowrap; }
+  .rail-nav button .rail-icon { width: 17px; height: 17px; }
   .rail-brand { font-size: 20px; }
 }
 @media (max-width: 680px) {

@@ -10,6 +10,7 @@ import { PRACTICE_GROUP, activeQuizIds, applyGrade, classifyWord, emptyProgress,
 import { questionHint, wordsForLevel, type Level, type Word } from '../lib/vocabulary';
 
 import RailDaily from './rail-daily';
+import RailKanji from './rail-kanji';
 import { RailBrand, RailIcon } from './rail-design';
 import { RailHistory, RailLibrary } from './rail-library';
 import RailTest, { PracticePreview } from './rail-test';
@@ -22,11 +23,12 @@ import { expectedAnswer, gradeJapanese, type AnswerMode } from '../lib/japanese'
 import { defaults, parsePreferences, SettingsButton, StudySettings, useStudySettings, type StudyPreferences } from './study-settings';
 import { readLocalProgress, writeLocalProgress } from '../lib/local-train';
 
-type Tab = 'daily' | 'test' | 'library' | 'history' | 'batch';
+type Tab = 'daily' | 'test' | 'library' | 'history' | 'batch' | 'kanji';
 const tabs = [
   { id: 'daily', label: '학습', icon: 'home' },
   { id: 'test', label: '테스트', icon: 'quiz' },
   { id: 'library', label: '단어장', icon: 'book' },
+  { id: 'kanji', label: '한자', icon: 'kanji' },
   { id: 'history', label: '기록', icon: 'history' },
 ] as const;
 const levels: Level[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
@@ -209,6 +211,7 @@ function StudyHome({ client, session }: { client?: SupabaseClient; session?: Ses
       <main className={lessonFocus ? 'rail-shell lesson-mode' : 'rail-shell'}>
         {prefError && !lessonFocus && <p className="message error" role="alert">설정을 브라우저에 저장하지 못했어요.</p>}
         {tab === 'batch' && !lessonFocus && <div className="view-intro batch-intro"><button className="app-text-btn" onClick={() => changeTab('library')}>← 단어장</button><h1>30개 묶음</h1></div>}
+        {tab === 'kanji' && <RailKanji account={session?.user.id} />}
         <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} onTest={() => changeTab('test')} />
         {tab === 'library' && <footer className="rail-footer"><p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p></footer>}
       </main>
@@ -309,6 +312,8 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
       onBusyChange(false);
     }
   }
+
+  if (tab === 'kanji') return null;
 
   if (!record) {
     return error
