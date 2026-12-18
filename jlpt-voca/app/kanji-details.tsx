@@ -6,11 +6,11 @@ import './kanji-details.css';
 type Reading = { on?: string[]; kun?: string[] };
 type Stroke = { paths: string[]; labels: [number, number][] };
 type Dictionary = Record<string, Reading>;
-type Diagrams = Record<string, Stroke>;
+export type Diagrams = Record<string, Stroke>;
 type Data = { dictionary: Dictionary; diagrams: Diagrams };
 type LoadingState = { status: 'loading' | 'error' } | { status: 'loaded'; data: Data };
 
-function jsonResource<T extends object>(url: string) {
+export function jsonResource<T extends object>(url: string) {
   let inFlight: Promise<T> | undefined;
   return () => {
     inFlight ??= fetch(url).then(async response => {
@@ -26,9 +26,9 @@ function jsonResource<T extends object>(url: string) {
   };
 }
 const fetchDictionary = jsonResource<Dictionary>('/jlpt-kanji.json');
-const fetchDiagrams = jsonResource<Diagrams>('/jlpt-kanji-strokes.json');
+export const fetchDiagrams = jsonResource<Diagrams>('/jlpt-kanji-strokes.json');
 
-function StrokeOrder({ glyph, diagram }: { glyph: string; diagram: Stroke }) {
+export function StrokeOrder({ glyph, diagram }: { glyph: string; diagram: Stroke }) {
   const total = diagram.paths.length;
   const [step, setStep] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
