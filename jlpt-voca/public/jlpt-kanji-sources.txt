@@ -20,6 +20,14 @@ https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/pdf/joyoka
 The list contains only the code points of main-table entries, not the document's layout, examples, artwork, or readings. It excludes old-form examples and keeps 𠮟 as U+20B9F.
 Regenerate with: uv run --no-project --with pypdf==6.1.3 python scripts/export-joyo.py path/to/joyokanjihyo_20101130.pdf path/to/kanjidic2.xml.gz
 
+joyo-official-readings.json: Agency for Cultural Affairs, 常用漢字表の音訓索引 (readings index for Cabinet Notification No. 2 of 2010).
+https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/kanji/joyokanjisakuin/index.html
+Source for the totals of 2,352 on and 2,036 kun readings: https://www.bunka.go.jp/prmagazine/rensai/kotoba/kotoba_009.html
+This extract preserves the original kana for all 4,388 readings and the 2,136 headwords in listed order, retaining the distinction between katakana on and hiragana kun. HTML layout, annotations, examples, old variants, and the appendix's special compound readings are not included.
+Download the index HTML as-is (Shift_JIS) and regenerate with: python3 scripts/export-joyo-official-readings.py path/to/index.html
+Add --check to validate the generated file without changing it.
+Source snapshot SHA-256: 33cb7b99d88d069a5e6e228a71f587285c9fa3cc6937e74022928524569f26f3
+
 joyo-readings.json: KANJIDIC2 (2026-12-17), extracted Japanese on/kun data only, in JSON. The metadata can include readings beyond the Cabinet Notification. No definitions, name readings, or estimated values were added.
 Snapshot source: https://www.edrdg.org/kanjidic/kanjidic2.xml.gz
 Snapshot SHA-256: 113a480a43884df8dac013ac43405ea7898406d1c6232cd1adb047a022d55150
