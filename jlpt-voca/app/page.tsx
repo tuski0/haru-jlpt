@@ -8,9 +8,9 @@ import archive from '../archived-words.json';
 import catalogHistory from '../catalog-history.json';
 import { catalogBatchIds, catalogDailyWords, carryCatalogAliases } from '../lib/catalog';
 import { activeQuizIds, classifyWord, emptyProgress, type Grade } from '../lib/progress';
-import { questionHint, wordsForLevel, type Level, type Word } from '../lib/vocabulary';
+import { spellingQuestionHint, wordsForLevel, type Level, type Word } from '../lib/vocabulary';
 
-import { acknowledgeExplanation, explanationFrom, finishDailyLesson, finishWordbookLesson, questionSet, recordQuizAnswer, quizFor, type Scope } from '../lib/study-cycle';
+import { acknowledgeExplanation, explanationFrom, finishDailyLesson, finishWordbookLesson, keepWrittenQuestions, questionSet, recordQuizAnswer, quizFor, type Scope } from '../lib/study-cycle';
 import VocabOutcome from './vocab-outcome';
 import FocusSession from './focus-session';
 import RailDaily from './rail-daily';
@@ -274,14 +274,19 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   const dailyWords = useMemo(() => catalogDailyWords(levelWords, catalogHistory.deferred), [levelWords]);
   const archiveForLevel = useMemo(() => archivedWords.filter(word => word.levels.includes(level)), [level]);
   const hints = useMemo(
-    () => new Map(levelWords.map(word => [word.id, questionHint(word, levelWords)])),
+    () => new Map(levelWords.map(word => [word.id, spellingQuestionHint(word, levelWords)])),
     [levelWords],
   );
 
   useEffect(() => {
     let active = true;
+    const load = (saved: DailyProgress) => keepWrittenQuestions(
+      carryCatalogAliases(saved, catalogHistory.aliases),
+      id => hints.get(id)?.eligible === true,
+      localDay(),
+    );
     if (!client || !userId) {
-      try { setRecord({ state: carryCatalogAliases(readLocalProgress(level), catalogHistory.aliases), version: null }); }
+      try { setRecord({ state: load(readLocalProgress(level)), version: null }); }
       catch { setError('이 브라우저의 학습 기록을 불러오지 못했어요. 저장 권한을 확인해 주세요.'); }
       return;
     }
@@ -290,10 +295,10 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
       .then(({ data, error }) => {
         if (!active) return;
         if (error) setError('저장된 학습 기록을 불러오지 못했습니다.');
-        else setRecord({ state: carryCatalogAliases({ ...emptyProgress(), ...data?.state }, catalogHistory.aliases), version: data?.version ?? null });
+        else setRecord({ state: load({ ...emptyProgress(), ...data?.state }), version: data?.version ?? null });
       });
     return () => { active = false; };
-  }, [client, userId, level, loadKey]);
+  }, [client, userId, level, loadKey, hints]);
 
   useEffect(() => {
     const updateDay = () => setDay(localDay());
@@ -409,7 +414,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   const importPanel = localImport && <section className="app-sheet profile-account">
     <h2>이 기기의 {level} 진도 가져오기</h2>
     <p>아직 계정에 저장된 {level} 기록이 없어요. 가져와도 이 브라우저의 기존 기록은 남아요.</p>
-    <button className="app-secondary" type="button" disabled={saving} onClick={() => void mutate(() => localImport!)}>이 기기 기록 가져오기</button>
+    <button className="app-secondary" type="button" disabled={saving} onClick={() => void mutate(() => keepWrittenQuestions(localImport!, canAsk, localDay()))}>이 기기 기록 가져오기</button>
   </section>;
   const scope = testOpen ?? 'standalone';
   const run = scope === 'standalone' ? undefined : progress.courses?.[scope];

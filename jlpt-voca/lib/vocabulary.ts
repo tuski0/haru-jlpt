@@ -22,3 +22,8 @@ export function questionHint(word: Word, levelWords: Word[]): { hint: string; el
   const exposes = word.w === word.r && chars.length <= 1;
   return { hint, eligible: unique && !exposes };
 }
+
+/** Written recall never turns reading-only symbols/grammar into questions. */
+export function spellingQuestionHint(word: Word, levelWords: Word[]) {
+  return word.readingOnly ? { hint: '', eligible: false } : questionHint(word, levelWords);
+}

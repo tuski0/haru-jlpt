@@ -36,7 +36,7 @@ export default function RailTest({ level, pools, today, words, saved, awaitingEx
   const savedTotal = saved?.round && !saved.guided ? saved.wrong.length : saved?.ids.length ?? 0;
 
   return <div className="rail-test station-workspace">
-    <StationHeading number="02" name={`${level} · 기억 확인`} title="타이핑 테스트" note="한국어 뜻을 보고 일본어 단어를 써 보세요." />
+    <StationHeading number="02" name={`${level} · 기억 확인`} title="타이핑 테스트" note="한국어 뜻을 보고 일본어 표기로 답해 보세요." />
     {!saved && awaitingExplanation && <section className="app-sheet test-setup"><h2>마지막 오답 풀이</h2><button type="button" className="app-primary" disabled={busy} onClick={resume}>이어서 테스트</button></section>}
     {saved ? <section className="app-sheet test-setup pass-card">
       <StationSign icon="type">진행 중인 테스트</StationSign>

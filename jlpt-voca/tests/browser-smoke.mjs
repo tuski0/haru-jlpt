@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { questionHint } from '../lib/vocabulary.ts';
+import { spellingQuestionHint } from '../lib/vocabulary.ts';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -471,7 +471,7 @@ try {
   await lessonCount('1 / 3');
   assert.deepEqual((await readSaved()).daily.session.reviewIds.map(id => byId.get(id).w), dueWords);
   await verifyResponsiveAction('.lesson-answer .app-primary');
-  assert.equal(await evaluate("document.querySelector('.quiz-modes button[aria-pressed=true]').innerText"), '읽기');
+  assert.equal(await evaluate("document.querySelector('.quiz-modes')"), null);
   assert.equal(await evaluate("document.querySelector('#rail-answer').inputMode"), 'text');
   assert.equal(await evaluate("document.querySelector('.kana-pad')"), null);
   assert.equal(await evaluate('document.querySelector("button[form=rail-quiz-form]").disabled'), true);
@@ -501,7 +501,8 @@ try {
   await readValue('あ');
   assert.equal(await evaluate('document.querySelector("button[form=rail-quiz-form]").disabled'), true);
   await call('Input.insertText', { text: 'あ' });
-  await seesKana('あ');
+  await readValue('あ');
+  assert.equal(await evaluate('document.querySelector("button[form=rail-quiz-form]").disabled'), false);
   await hardwareKey('Backspace');
   await hardwareKey('s');
   await readValue('s');
@@ -518,7 +519,7 @@ try {
   assert.deepEqual(new Set(await evaluate(`Array.from(document.querySelectorAll('.spelling-choices button[lang=ja]'), b => b.textContent)`)), new Set(['会う', '合う', '遭う']));
   await click('会う');
   await readValue('会う');
-  await seesKana('あう');
+  assert.equal(await evaluate("document.querySelector('.kana-preview, .spelling-choices')"), null);
   await until('Romaji preview moved native confirm underneath the keyboard', () => evaluate("document.querySelector('button[form=rail-quiz-form]').getBoundingClientRect().bottom <= 512"));
   await evaluate(`document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'));`);
   await until('Focus layout did not reset after blur', () => evaluate("document.querySelector('.has-os-keyboard') === null"));
@@ -543,10 +544,10 @@ try {
   await click('획순 재생');
   await until('Stroke animation did not start', () => evaluate("document.querySelector('.kanji-stroke.drawing') !== null"));
   await nextAnswer();
-  await body('일본어 답안');
+  await body('일본어 표기 답안');
   assert.equal(await evaluate("document.querySelector('.kana-pad')"), null);
   await typeText('rail-answer', 'あおい');
-  await seesKana('あおい');
+  await readValue('あおい');
   await click('정답 확인');
   await body('정답을 확인해 보세요.');
   await noSchedule();
@@ -567,7 +568,7 @@ try {
   assert.equal(await evaluate("document.querySelector('.rail-nav, .lesson-complete')"), null);
   const orderedCourse = (await readSaved()).courses.daily.quiz.ids;
   const courseLevel = dataset.filter(w => w.levels.includes('N5'));
-  const eligibleOrder = firstLesson.newIds.filter(id => questionHint(byId.get(id), courseLevel).eligible);
+  const eligibleOrder = firstLesson.newIds.filter(id => spellingQuestionHint(byId.get(id), courseLevel).eligible);
   assert.deepEqual(orderedCourse, eligibleOrder);
   await lessonCount(`1 / ${orderedCourse.length}`);
   for (let i=0; i<orderedCourse.length; i++) {
@@ -577,7 +578,7 @@ try {
     }
     const w = byId.get(orderedCourse[i]);
     assert.equal(await evaluate("document.querySelector('.lesson-prompt h1').innerText"), w.ko);
-    await typeText('rail-answer', /\p{Script=Han}/u.test(w.w) && !w.readingOnly ? w.w : w.r);
+    await typeText('rail-answer', w.w);
     await click('정답 확인');
     await body('정답이에요!');
     if (i > 0 && i < orderedCourse.length-1) await nextAnswer(); // optional fast-forward
@@ -600,12 +601,12 @@ try {
     };
   })()`);
   assert.equal(recorded.session.answers[0].correct, true);
-  assert.equal(recorded.session.answers[0].mode, 'reading');
+  assert.equal(recorded.session.answers[0].mode, 'spelling');
   assert.equal(recorded.session.answers[0].input, '会う');
   assert.equal(recorded.session.answers[1].correct, true);
-  assert.equal(recorded.session.answers[1].mode, 'reading');
+  assert.equal(recorded.session.answers[1].mode, 'spelling');
   assert.equal(recorded.session.answers[2].correct, false);
-  assert.equal(recorded.session.answers[2].mode, 'reading');
+  assert.equal(recorded.session.answers[2].mode, 'spelling');
   assert.equal(recorded.mastered, 0);
   assert.equal(recorded.legacy, 'legacy-test-record');
   // Emulate a saved 30-card quiz authored by the old strict-spelling app.
@@ -628,7 +629,7 @@ try {
   await body('30개 묶음 입력 테스트');
   await body('만나다');
   assert.deepEqual((await readSaved()).quiz.attempts, [oldAttempt]);
-  assert.equal(await evaluate("document.querySelector('.batch-quiz .quiz-modes button[aria-pressed=true]').innerText"), '읽기');
+  assert.equal(await evaluate("document.querySelector('.quiz-modes')"), null);
   await verifyResponsiveAction('.batch-quiz .lesson-answer .app-primary');
   await evaluate("document.querySelector('#rail-answer').focus()");
   await evaluate(`(() => {
@@ -661,8 +662,7 @@ try {
   await body('풀던 테스트');
   await click('이어서 테스트');
   await body('파랑, 파란색');
-  await click('표기');
-  assert.equal(await evaluate("document.querySelector('.batch-quiz .quiz-modes button[aria-pressed=true]').innerText"), '표기');
+  assert.equal(await evaluate("document.querySelector('.quiz-modes')"), null);
   await evaluate("document.querySelector('#rail-answer').focus()");
   await evaluate(`(() => {
     const fake = Object.assign(new EventTarget(), { height: 505, offsetTop: 0, scale: 1 });
@@ -701,17 +701,18 @@ try {
   await click('학습한 단어');
   await click('테스트 시작');
   await body('N5 타이핑 테스트');
-  assert.equal(await evaluate("document.querySelector('.batch-quiz .quiz-modes button[aria-pressed=true]').innerText"), '읽기');
+  assert.equal(await evaluate("document.querySelector('.quiz-modes')"), null);
   assert.equal((await readSaved()).quiz.index, 0);
   assert.equal((await readSaved()).phase, 'learn');
   const firstQuiz = (await readSaved()).quiz;
+  assert.ok(firstQuiz.ids.every(id => !byId.get(id).readingOnly && !byId.get(id).typingDisabled));
   // One miss in a manual practice, with no immediate retry round.
   for (let i = 0; i < firstQuiz.ids.length; i++) {
     const id = firstQuiz.ids[i];
     await until('Japanese answer is missing', () => evaluate("!!document.querySelector('#rail-answer')"));
     if (i === 0) await click('모르겠어요');
     else {
-      await typeText('rail-answer', (/\p{Script=Han}/u.test(byId.get(id).w) && !byId.get(id).readingOnly ? byId.get(id).w : byId.get(id).r));
+      await typeText('rail-answer', byId.get(id).w);
       await click('정답 확인');
     }
     await body(i === 0 ? '정답을 확인해 보세요.' : '정답이에요!');
@@ -776,7 +777,7 @@ try {
   const initial = (await readSaved()).quiz;
   const lessonIds = stateAfterBatch.daily.testLesson.ids;
   const eligibleWords = dataset.filter(word => word.levels.includes('N5'));
-  const expected = lessonIds.filter(id => byId.has(id) && questionHint(byId.get(id), eligibleWords).eligible);
+  const expected = lessonIds.filter(id => byId.has(id) && spellingQuestionHint(byId.get(id), eligibleWords).eligible);
   assert.deepEqual(initial.ids, expected);
   assert.equal(initial.guided, undefined);
   await lessonCount(`1 / ${expected.length}`);
@@ -789,7 +790,7 @@ try {
       const q = (await readSaved()).quiz;
       return q?.ids[q.index] === id;
     });
-    await typeText('rail-answer', (/\p{Script=Han}/u.test(byId.get(id).w) && !byId.get(id).readingOnly ? byId.get(id).w : byId.get(id).r));
+    await typeText('rail-answer', byId.get(id).w);
     await click('정답 확인');
     await body('정답이에요!');
     await nextAnswer();
@@ -872,6 +873,40 @@ try {
   await evaluate("document.querySelector('.batch-quiz .lesson-close').click()");
   await body('1일 연속 학습');
   await assertWeek(1, true); // Finishing two levels on the same date never adds a second check.
+
+  // Existing N2 study records may contain a reading-only symbol. It stays
+  // available as a spaced card, but is neither asked nor graded in typing.
+  await level('N2');
+  const symbol = dataset.find(word => word.w === '×' && word.levels.includes('N2'));
+  const candidate = dataset.find(word => word.w === 'アクセント' && word.levels.includes('N2'))
+    ?? dataset.find(word => /^\p{Script=Katakana}+$/u.test(word.w) && word.levels.includes('N2') && !word.readingOnly
+      && spellingQuestionHint(word, dataset.filter(w => w.levels.includes('N2'))).eligible);
+  assert.ok(symbol?.readingOnly && candidate);
+  await evaluate(`(() => {
+    const id = ${JSON.stringify(symbol.id)};
+    const state = { learned: { [id]: true }, difficult: { [id]: true }, batch:0, position:0, phase:'home', review:[], reviewIndex:0, pending:[],
+      quiz: { kind:'practice', ids:[id, ${JSON.stringify(candidate.id)}], index:0, wrong:[], round:0, attempts:[] } };
+    localStorage.setItem('haru-jlpt-train-local-v1:N2', JSON.stringify({ version:1, state }));
+  })()`);
+  await call('Page.reload'); await body('오늘의 학습');
+  await enterTest(); await click('이어서 테스트'); await lessonCount('1 / 1');
+  await body(candidate.ko);
+  const hira = candidate.w.replace(/[ァ-ヶ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+  await typeText('rail-answer', hira);
+  await click('정답 확인'); await body('정답을 확인해 보세요.'); await nextAnswer(); await body('테스트를 마쳤어요.');
+  const n2 = () => evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N2')).state");
+  assert.equal((await n2()).difficult[symbol.id], true);
+  assert.deepEqual((await n2()).tests.at(-1).missedIds, [candidate.id]);
+  await click('헷갈린 1개만 다시 테스트');
+  await typeText('rail-answer', candidate.w);
+  await click('정답 확인'); await body('정답이에요!'); await body('모두 기억했어요!');
+  await click('테스트 메뉴로'); await click('학습'); await click('학습 시작');
+  for (let i=0; i<10; i++) { await click('읽기·뜻 보기'); await click('기억했어요'); }
+  await body('복습 카드'); await body(symbol.w);
+  assert.equal(await evaluate("document.querySelector('#rail-answer')"), null);
+  await click('읽기·뜻 보기'); await body('ばつ'); await click('기억했어요');
+  await body('오늘 배운 단어 테스트');
+  assert.ok(!(await n2()).courses.daily.quiz.ids.includes(symbol.id));
 
   console.log('Chromium production smoke passed: installable standalone manifest and icons; 320/390/430/681/768/1280/1440 layouts; same-order daily typing, direct retry, streak across levels, My Page history, legacy test resume, wordbook meaning cover; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling, configured kana pad and auto-conversion, 50-question and 50-card sessions; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued; second tests only for first-pass misses, hidden schedules, no repeated retries, 30-card completion and daily integration.');
 } finally {

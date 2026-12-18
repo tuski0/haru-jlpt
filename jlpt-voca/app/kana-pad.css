@@ -1,13 +1,13 @@
 .quiz-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: start; justify-content: space-between; }
-.quiz-modes, .kana-segment {
+.kana-segment {
   display: flex; gap: 3px; padding: 3px; background: #f0edf6; border-radius: 10px; align-items: stretch;
 }
-.quiz-modes button, .kana-segment button {
+.kana-segment button {
   min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 4px 8px; border-radius: 7px;
   background: transparent; color: #52516b; font-size: 14px; font-weight: 750; white-space: nowrap;
 }
-.quiz-modes button:hover, .kana-segment button:hover { color: #3c2e83; background: #e8e0f8; }
-.quiz-modes button[aria-pressed="true"], .kana-segment button[aria-pressed="true"] {
+.kana-segment button:hover { color: #3c2e83; background: #e8e0f8; }
+.kana-segment button[aria-pressed="true"] {
   background: white; box-shadow: 0 1px 2px #4736752c; color: #3c2e83;
 }
 .lesson-answer .answer-input-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -38,7 +38,6 @@
     flex-basis: 120px; min-height: 110px; max-height: clamp(110px, calc(var(--rail-visible-height) - 228px), 320px);
     padding-block: 9px;
   }
-  .lesson-screen.has-os-keyboard .lesson-content .quiz-modes { display: none; }
   .lesson-screen.has-os-keyboard .lesson-prompt { padding-block: 5px; }
   .lesson-screen.has-os-keyboard .app-kr-word { font-size: clamp(21px, 6.7vw, 36px); }
   .lesson-screen.has-os-keyboard .lesson-instruction { margin-bottom: 3px; font-size: 13px; }

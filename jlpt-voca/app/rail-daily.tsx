@@ -5,7 +5,7 @@ import { questionHint, type Level, type Word } from '../lib/vocabulary';
 import type { Grade } from '../lib/progress';
 import { Meter, RailIcon } from './rail-design';
 import { expectedAnswer, requiresKanjiSpelling, type AnswerMode } from '../lib/japanese';
-import { QuizAnswerForm, QuizModePicker, useJapaneseQuizInput } from './japanese-quiz-input';
+import { QuizAnswerForm, useJapaneseQuizInput } from './japanese-quiz-input';
 import AnswerFeedback from './answer-feedback';
 import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
@@ -246,7 +246,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
   const count = newWord ? active.newIds.length : active.reviewIds.length;
   const hint = quiz && !feedback && questionHint(quiz, words).hint;
   const wordClass = card && Array.from(card.w).length > 6 ? 'app-jp-word long-word' : 'app-jp-word';
-  const feedbackAlt = quiz && feedback && (requiresKanjiSpelling(quiz) || feedback.mode !== 'reading' ? quiz.r : quiz.w);
+  const feedbackAlt = quiz && feedback && (feedback.mode !== 'reading' || requiresKanjiSpelling(quiz) ? quiz.r : quiz.w);
   const cardReviews = active.reviewIndex - active.answers.length;
 
   if (showResult) return <section className="lesson-screen lesson-complete">
@@ -282,7 +282,6 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
       <div className="quiz-meta">
         <div className={quiz ? 'lesson-type is-quiz' : 'lesson-type'}><RailIcon name={quiz ? 'quiz' : 'card'} /> {quiz ? '복습 퀴즈' : newWord ? '새 단어 카드' : '복습 카드'}</div>
         {newWord && !!active.reviewIds.length && <span className="queued-count">복습 대기 {active.reviewIds.length}개</span>}
-        {quiz && !feedback && <QuizModePicker answer={answerInput} />}
       </div>
       {card ? <div className="lesson-prompt">
         <h1 lang="ja" className={wordClass}>{card.w}</h1>
@@ -293,7 +292,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
           {!newWord && <KanjiDetails key={card.id} text={card.w} />}
         </div> : <p className="lesson-hint">읽기와 뜻을 먼저 떠올려 보세요.</p>}
       </div> : quiz ? <div className="lesson-prompt">
-        {!feedback && <p className="lesson-instruction">{answerInput.strict ? '한자가 들어가는 단어는 한자 표기로 답하세요.' : quizMode === 'reading' ? (answerInput.romaji ? '영문으로 읽기를 입력하면 가나로 바뀌어요.' : '히라가나나 가타카나로 읽기를 입력하세요.') : (answerInput.romaji ? '발음을 입력하고 뜻에 맞는 표기를 고르세요.' : '뜻에 맞는 일본어 표기를 써 보세요.')}</p>}
+        {!feedback && <p className="lesson-instruction">{requiresKanjiSpelling(quiz) ? '한자가 들어가는 단어는 한자 표기로 답하세요.' : '뜻에 맞는 일본어 표기를 써 보세요.'}</p>}
         <h1 className="app-kr-word">{quiz.ko}</h1>
         {hint && <p className="lesson-hint lesson-clue">힌트 · <strong>{hint}</strong></p>}
         {feedback && <KanjiDetails key={quiz.id} text={quiz.w} />}

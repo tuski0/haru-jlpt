@@ -88,3 +88,40 @@ export function recordQuizAnswer(progress: DailyProgress, scope: Scope, input: s
     ...(!advanced && { result: next.tests?.at(-1) }),
   });
 }
+
+/** Older installations saved reading prompts alongside written prompts.
+ * Keep all past answers, but never grade a removed prompt as a miss. Review
+ * cards and schedules are untouched; only the pending typing queues change.
+ */
+export function keepWrittenQuestions(progress: DailyProgress, canAsk: (id: string) => boolean, day: string): DailyProgress {
+  let next = progress;
+  for (const scope of ['standalone', 'daily', 'batch'] as const) {
+    const original = quizFor(next, scope);
+    if (!original) continue;
+    const attempts = original.attempts ?? [];
+    const firstPass = attempts.filter(attempt => attempt.round === 0);
+    const done = original.round ? firstPass.length : original.index;
+    const ids = original.ids.filter((id, index) => index < done || canAsk(id));
+    const wrong = original.wrong.filter((id, index) => (original.round > 0 && index < original.index) || canAsk(id));
+    if (ids.length === original.ids.length && wrong.length === original.wrong.length) continue;
+
+    let quiz: Quiz | null = { ...original, ids, wrong };
+    if (original.round && original.index >= wrong.length) {
+      quiz = original.guided && firstPass.length < ids.length
+        ? { ...quiz, guided: 'recall', index: firstPass.length, round: 0, wrong: [] }
+        : null;
+    } else if (!original.round && original.index >= ids.length) {
+      quiz = original.guided && wrong.length ? { ...quiz, guided: 'recall', index: 0, round: 1 } : null;
+    }
+    const run = scope === 'standalone' ? undefined : next.courses![scope]!;
+    const result = !quiz && firstPass.length ? {
+      day: run?.day ?? day, total: firstPass.length, correct: firstPass.filter(attempt => attempt.correct).length,
+      missedIds: [...new Map(attempts.map(attempt => [attempt.id, attempt.correct])).entries()]
+        .filter(([id, correct]) => !correct && canAsk(id)).map(([id]) => id),
+      ...(original.guided ? { recovered: attempts.filter(attempt => Boolean(attempt.round) && attempt.correct).length } : {}),
+    } : undefined;
+    if (result) next = { ...next, tests: [...(next.tests ?? []), result].slice(-50) };
+    next = scope === 'standalone' ? { ...next, quiz } : withRun(next, scope, { ...run!, quiz, ...(result && { result }) });
+  }
+  return next;
+}
