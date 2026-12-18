@@ -5,6 +5,7 @@ import type { Grade } from '../lib/progress';
 import { Meter, RailIcon } from './rail-design';
 import { expectedAnswer, requiresKanjiSpelling, type AnswerMode } from '../lib/japanese';
 import { QuizAnswerForm, QuizModePicker, useJapaneseQuizInput } from './japanese-quiz-input';
+import AnswerFeedback from './answer-feedback';
 import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
 import RailLandscape from './rail-landscape';
@@ -228,10 +229,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
       {card ? !revealed ? <div className="lesson-actions">
         <button className="app-primary" onClick={() => setRevealed(true)}>읽기·뜻 보기 <RailIcon name="arrow" /></button>
       </div> : <RecallActions busy={busy} onRate={advance} /> : quiz ? feedback ? <>
-        <div className="answer-note" role="status">
-          <span className="answer-symbol"><RailIcon name={feedback.correct ? 'check' : 'repeat'} /></span>
-          <div><b>{feedback.correct ? '정답이에요!' : '정답을 확인해 보세요.'}</b><p><strong lang="ja">{feedback.answer}</strong>{feedbackAlt && feedbackAlt !== feedback.answer && <span lang="ja">{feedbackAlt}</span>}</p></div>
-        </div>
+        <AnswerFeedback word={quiz} grade={feedback} input={feedback.input} alternate={feedbackAlt} />
         <div className="lesson-actions"><button type="button" className="app-primary" disabled={busy} onClick={() => setFeedback(undefined)}>다음 <RailIcon name="arrow" /></button></div>
       </> : <QuizAnswerForm answer={answerInput} onGrade={() => { void grade(); }} onSkip={() => { void grade(true); }} /> : <div className="lesson-actions"><button className="app-primary" onClick={leave}>학습으로 돌아가기</button></div>}
     </div>

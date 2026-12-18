@@ -105,6 +105,7 @@
       "context": 65,
       "compressedGloss": 8,
       "readingOnly": 2,
+      "beginnerReview": 20,
       "japaneseSeparator": 1,
       "deferred": 1
     }
@@ -2839,6 +2840,28 @@
     "readingOnly": [
       "cfb2b7f04921d8c1",
       "7feca1b5c5b03a77"
+    ],
+    "beginnerReview": [
+      "f9f04e6ac77ccceb",
+      "334f1c4236a62dd9",
+      "6866c4a1893c6991",
+      "8c99c6d0617c9299",
+      "f501fd69d89d7f88",
+      "1a5db6547e946c73",
+      "4fc8c2b863c6ae27",
+      "58702c5d4a8fd870",
+      "0d6cf51ab910fa87",
+      "377c0946eda691d3",
+      "bafce3156a9b31d7",
+      "912f18d92972d056",
+      "7f288db28d63843a",
+      "2e43ea34a2329607",
+      "9e1c93e06fa558d7",
+      "35d3a0460d4d8d20",
+      "bfda6c24553ae185",
+      "311fc66b7e2de2b4",
+      "237a70e65b1475bd",
+      "3fe7acd40cabd803"
     ],
     "japaneseSeparator": [
       "b7c2ba092895a07d"

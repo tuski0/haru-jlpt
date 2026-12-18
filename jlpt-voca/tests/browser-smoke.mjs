@@ -273,6 +273,7 @@ try {
   await click('橋');
   assert.equal(await evaluate("document.querySelector('#rail-word-search').value"), '橋');
   assert.equal(await evaluate("document.querySelectorAll('.shelf-word').length"), 1);
+  assert.equal(await evaluate(`new URL(document.querySelector('.word-shelf .word-issue-link').href).searchParams.get('title')`), '[단어 오류] 橋');
   await level('N3');
   await body('N3 ·');
   await typeText('rail-word-search', '重視');
@@ -436,6 +437,9 @@ try {
   await click('정답 확인');
   await body('정답을 확인해 보세요.');
   await noSchedule();
+  await body('읽기는 맞아요. 이 단어는 한자 표기로 답해야 해요.');
+  await body('내 답');
+  assert.equal(await evaluate(`new URL(document.querySelector('.answer-feedback .word-issue-link').href).pathname`), '/tuski0/haru-jlpt/issues/new');
   const autoMarked = (await readSaved()).daily;
   assert.equal(autoMarked.cards[autoMarked.session.reviewIds[2]].marked, true);
   await nextAnswer();
@@ -588,7 +592,7 @@ try {
   assert.equal(await evaluate("document.querySelector('.shelf-word strong').innerText"), '会う');
   await click('뜻 가리기');
   await click('뜻 보기');
-  await body('만나다, 보다');
+  await body('(사람을) 만나다');
   assert.equal(await evaluate("document.querySelectorAll('.meaning-mask[aria-expanded=true]').length"), 1);
   await click('뜻 모두 보기');
   await enterTest();

@@ -458,3 +458,14 @@ body:has(.lesson-mode) .source-footer { display: none; }
   .preview-content .shelf-word strong { font-size: 19px; }
   .preview-content .shelf-word small { line-height: 1.2; }
 }
+
+.answer-feedback { position: relative; }
+.answer-feedback .answer-note { margin-bottom: 3px; align-items: flex-start; }
+.answer-feedback .answer-note > div { min-width: 0; }
+.miss-explanation { display: block; margin: 2px 0 4px; font-size: 14px; line-height: 1.45; }
+.answer-note .submitted-answer { overflow-wrap: anywhere; font-size: .86rem; }
+.answer-note .submitted-answer > span:first-child { opacity: .85; }
+.word-issue-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 12px;
+  color: inherit; gap: 3px; text-underline-offset: 3px; }
+.answer-feedback .word-issue-link { padding-left: 48px; margin-top: -5px; }
+.word-issue-link span { opacity: .8; }

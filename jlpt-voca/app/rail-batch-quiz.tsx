@@ -3,6 +3,7 @@ import { requiresKanjiSpelling, type AnswerMode } from '../lib/japanese';
 import type { Grade } from '../lib/progress';
 import type { Word } from '../lib/vocabulary';
 import { QuizAnswerForm, QuizModePicker, useJapaneseQuizInput } from './japanese-quiz-input';
+import AnswerFeedback from './answer-feedback';
 import KanjiDetails from './kanji-details';
 import { Meter, RailIcon } from './rail-design';
 
@@ -10,6 +11,7 @@ export type BatchFeedback = {
   guided: boolean;
   title: string;
   grade: Grade;
+  input: string;
   word: Word;
   mode: AnswerMode;
   index: number;
@@ -81,13 +83,7 @@ export default function RailBatchQuiz({ guided, title, word, feedback, index, co
     </div>
     <div className={feedback ? `lesson-dock dock-feedback ${feedback.grade.correct ? 'answer-right' : 'answer-wrong'}` : 'lesson-dock'}>
       {feedback ? <>
-        <div className="answer-note" role="status">
-          <span className="answer-symbol"><RailIcon name={feedback.grade.correct ? 'check' : 'repeat'} /></span>
-          <div><b>{feedback.grade.correct ? '정답이에요!' : guided && !activeRound ? '이 단어는 한 번 더 써 봐요.' : '정답을 확인해 보세요.'}</b><p><strong lang="ja">{feedback.grade.answer}</strong>
-            {feedback.grade.answer !== feedbackAlt && <span lang="ja">{feedbackAlt}</span>}
-            {feedback.mode === 'spelling' && feedback.grade.answer !== prompt.r && <span lang="ja">{prompt.r}</span>}
-          </p></div>
-        </div>
+        <AnswerFeedback word={prompt} grade={feedback.grade} input={feedback.input} alternate={feedbackAlt} retry={guided && !activeRound} />
         <div className="lesson-actions"><button type="button" autoFocus className="app-primary" disabled={busy} onClick={() => {
           answer.reset();
           onNext();

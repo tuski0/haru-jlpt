@@ -6,6 +6,7 @@ import type { Level, Word } from '../lib/vocabulary';
 import { previewReading, isKanaReading } from '../lib/japanese';
 import { buildSpellingIndex, lookupSpellings } from '../lib/spelling-candidates';
 import { useStudySettings } from './study-settings';
+import { WordIssueLink } from './answer-feedback';
 import SpellingChoices from './spelling-choices';
 import { legacyUrl, RailIcon } from './rail-design';
 
@@ -90,6 +91,7 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
             : <span>{word.ko}</span>}
         </li>)}
       </ul> : <p className="shelf-empty">{needle ? '검색 결과가 없어요. 다른 단어나 읽기로 찾아보세요.' : '이 조건에 해당하는 단어가 아직 없어요.'}</p>}
+      {needle && results.length === 1 && <WordIssueLink word={results[0]} />}
       {visible < results.length && <button type="button" className="rail-secondary shelf-more" onClick={() => setVisible(n => n + PAGE_SIZE)}>단어 더 보기</button>}
     </section>
     <div className="shelf-extras">

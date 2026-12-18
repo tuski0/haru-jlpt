@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { editKana, gradeJapanese, isAnswerMode, previewReading, toHiragana, toKatakana } from '../lib/japanese.ts';
+import { missReason, vocabularyIssueUrl } from '../lib/answer-explanation.ts';
 import { flickDirection, flickGlyph } from '../lib/flick.ts';
 import { buildSpellingIndex, lookupSpellings } from '../lib/spelling-candidates.ts';
 import type { Word } from '../lib/vocabulary.ts';
@@ -93,4 +94,29 @@ test('3×4 kana flick uses tap and four vowels, ignores empty directions, and su
   assert.equal(flickGlyph('や', 'up', 'hiragana'), 'ゆ');
   assert.equal(flickGlyph('わ', 'up', 'hiragana'), 'ん');
   assert.equal(flickDirection(6, 5), 'tap');
+});
+
+test('wrong-answer feedback separates right reading, same-sound kanji, and unrelated answers', () => {
+  const word = words.find(item => item.w === '会う')!;
+  const index = buildSpellingIndex(words);
+  const find = (reading: string) => lookupSpellings(index, reading);
+  const reason = (input: string, romaji = true) =>
+    missReason(gradeJapanese(word, input, 'reading', romaji), word, input, romaji, find);
+  assert.equal(reason('あう'), 'needs-kanji');
+  assert.equal(reason('アウ'), 'needs-kanji');
+  assert.equal(reason('au'), 'needs-kanji');
+  assert.equal(reason('au', false), 'different');
+  assert.equal(reason('合う'), 'same-reading');
+  assert.equal(reason('青'), 'different');
+  assert.equal(reason('  '), 'skipped');
+  assert.equal(reason('会う'), 'none');
+});
+
+test('word issue includes only public card data, not study activity', () => {
+  const word = words.find(item => item.w === '会う')!;
+  const url = new URL(vocabularyIssueUrl(word));
+  assert.equal(url.origin + url.pathname, 'https://github.com/tuski0/haru-jlpt/issues/new');
+  assert.match(url.searchParams.get('body')!, new RegExp(word.id));
+  assert.equal(url.searchParams.get('title'), '[단어 오류] 会う');
+  assert.equal(url.searchParams.size, 2);
 });

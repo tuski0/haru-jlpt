@@ -93,6 +93,30 @@ RETIRED = [3345]
 DEFERRED = [7414]   # change queue priority, not the source order or grade
 READING_ONLY = [4141,6897]  # × (ばつ), いくら〜ても (infix slot)
 
+# Follow-up review of the first 30 daily cards in N5 and N4 only.
+BEGINNER = {
+    '377c0946eda691d3': ('(사람을) 만나다', '友だちに会う: 친구를 만나다. 見る처럼 눈으로 ‘보다’와는 달라요.'),
+    '311fc66b7e2de2b4': (None, '상대를 직접 가리키는 말이에요. 이름을 알면 보통 ○○さん으로 부르고, 누군지 분명하면 생략해요.'),
+    '237a70e65b1475bd': (None, '다른 사람에게 자기 형·오빠를 말할 때 써요. 상대의 형·오빠를 말할 때는 보통 お兄さん이에요.'),
+    '3fe7acd40cabd803': (None, '다른 사람에게 자기 누나·언니를 말할 때 써요. 상대의 누나·언니를 말할 때는 보통 お姉さん이에요.'),
+    '7f288db28d63843a': (None, '방향을 공손하게 가리키거나 사람을 가리킬 때 써요.'),
+    'bfda6c24553ae185': (None, 'あちら보다 편한 말이에요.'),
+    'f9f04e6ac77ccceb': ('재빨리, 막힘없이, (기분이) 시원하게', 'すっと立ち上がる: 몸을 가볍게 일으키다. 気分がすっとする: 속이 시원해지다. 곧게 뻗은 모양에도 써요.'),
+    '6866c4a1893c6991': ('단단히, 확실히, 제대로', 'しっかり持つ: 단단히 잡다. しっかりして！처럼 말하면 ‘정신 차려!’가 돼요.'),
+    '8c99c6d0617c9299': ('살다, 살아 있다', '생명을 이어 가는 뜻이에요. 어느 곳에 산다는 뜻은 보통 住む(すむ)를 써요.'),
+    'f501fd69d89d7f88': ('(물 등이) 끓다', 'お湯が沸く: 물이 끓다. 물을 끓이는 것은 沸かす(わかす)예요.'),
+    '1a5db6547e946c73': ('역시, 예상대로, 아무래도', 'やっぱり는 대화에서 자주 쓰는 형태예요. やっぱり行かない: 다시 생각해도 안 갈래.'),
+    '4fc8c2b863c6ae27': ('달, 개월 (기간)', '一月(ひとつき)는 한 달. 달력의 1월은 一月(いちがつ), 기간을 세는 1개월은 一か月(いっかげつ)이라고도 해요.'),
+    'bafce3156a9b31d7': (None, 'ドアが開く: 문이 열리다.'),
+    '912f18d92972d056': (None, 'ドアを開ける: 문을 열다.'),
+    '2e43ea34a2329607': ('덥다 (날씨가)', '今日は暑い: 오늘은 날씨가 덥다.'),
+    '9e1c93e06fa558d7': ('뜨겁다 (음식·물 등이)', 'お茶が熱い: 차가 뜨겁다.'),
+    '35d3a0460d4d8d20': (None, '厚い本: 두꺼운 책. 暑い(덥다), 熱い(뜨겁다)와 읽기는 같아요.'),
+    '334f1c4236a62dd9': (None, '電話が鳴る: 전화벨이 울리다. 鳴らす는 소리가 나게 하는 쪽이에요.'),
+    '0d6cf51ab910fa87': (None, '雨が止む: 비가 그치다.'),
+    '58702c5d4a8fd870': (None, '運動する: 운동하다.'),
+}
+
 def require(ok, message):
     if not ok:
         raise ValueError(message)
@@ -200,6 +224,13 @@ def build(source,output):
             if 'spellings' not in w:
                 w['spellings']=unique(s.strip().strip('~〜') for s in w['w'].split(';'))
             categories.append('answerForms')
+        if w['id'] in BEGINNER:
+            gloss, note = BEGINNER[w['id']]
+            if gloss is not None:
+                w['ko']=gloss
+                w['answers']=unique(w['answers']+[gloss])
+            w['note']=note
+            categories.append('beginnerReview')
         if i in READING_ONLY:
             categories.append('readingOnly')
         if i in DEFERRED:

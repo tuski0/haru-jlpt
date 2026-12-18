@@ -392,7 +392,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
       grade = skip ? { correct: false, answer: expectedAnswer(quizWord, mode) } : await checkAnswer(quizWord, input, mode);
       return applyGrade(progress, input, grade);
     });
-    if (saved) setFeedback({ guided: Boolean(quiz.guided), grade, word: quizWord, mode, index: quiz.index, count: quizIds.length, round: quiz.round, title: quiz.kind === 'practice' ? `${level} 타이핑 테스트` : '30개 묶음 입력 테스트' });
+    if (saved) setFeedback({ guided: Boolean(quiz.guided), grade, input, word: quizWord, mode, index: quiz.index, count: quizIds.length, round: quiz.round, title: quiz.kind === 'practice' ? `${level} 타이핑 테스트` : '30개 묶음 입력 테스트' });
   }
 
   async function classify(known: boolean) {
