@@ -12,7 +12,9 @@ import xml.etree.ElementTree as ET
 
 root = pathlib.Path(__file__).resolve().parents[1]
 source = pathlib.Path(sys.argv[1])
-keys = json.loads((root / 'public/jlpt-kanji.json').read_text(encoding='utf-8'))
+vocabulary = json.loads((root / 'public/jlpt-kanji.json').read_text(encoding='utf-8'))
+joyo = json.loads((root / 'lib/joyo-characters.json').read_text(encoding='utf-8'))
+keys = dict.fromkeys([*vocabulary, *joyo])
 ns = '{http://www.w3.org/2000/svg}'
 result = {}
 for glyph in keys:
@@ -45,5 +47,7 @@ for glyph in keys:
         raise ValueError(f'non-matching stroke and label order: {glyph}')
     result[glyph] = {'paths':[numbered[i] for i in order], 'labels':[numbers[i] for i in order]}
 
+if missing := set(joyo).difference(result):
+    raise ValueError(f'Missing Jōyō stroke order: {sorted(missing)}')
 (root/'public/jlpt-kanji-strokes.json').write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'))+'\n', encoding='utf-8')
 print(f'Exported {len(result)}/{len(keys)} numbered stroke diagrams.')
