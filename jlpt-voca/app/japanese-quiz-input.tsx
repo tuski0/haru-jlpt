@@ -3,6 +3,7 @@ import { editKana, isKanaReading, previewReading, readingOptions, type AnswerMod
 import catalog from '../jlpt-words.json';
 import { buildSpellingIndex, lookupSpellings } from '../lib/spelling-candidates';
 import type { Word } from '../lib/vocabulary';
+import SpellingChoices from './spelling-choices';
 import KanaPad from './kana-pad';
 import { RailIcon } from './rail-design';
 import { useStudySettings } from './study-settings';
@@ -15,7 +16,7 @@ let spellingIndex: ReturnType<typeof buildSpellingIndex> | undefined;
 
 export function useJapaneseQuizInput(word: Word | undefined | null | false, active: boolean, busy: boolean) {
   const [input, setInput] = useState('');
-  const [committed, setCommitted] = useState(false);
+  const [selectedReading, setSelectedReading] = useState<string>();
   const [mode, setMode] = useState<AnswerMode>('reading');
   const { prefs } = useStudySettings();
   const composing = useRef(false);
@@ -26,14 +27,15 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
   const spellingAvailable = !word || !word.readingOnly;
   const modeInUse = !spellingAvailable && readingAvailable ? 'reading' : readingAvailable ? mode : 'spelling';
   const reading = modeInUse === 'reading';
+  const submittedInput = (reading && selectedReading !== undefined ? selectedReading : input).trim();
   const roman = hasLatin(input);
-  const draft = prefs.romaji && (reading || (!committed && roman)) ? previewReading(input) : undefined;
+  const draft = prefs.romaji && (reading || (selectedReading === undefined && roman)) ? previewReading(submittedInput) : undefined;
   const kana = draft?.complete ? draft.kana : !roman && isKanaReading(input) ? input : '';
-  const offer = active && prefs.romaji && !reading && !isComposing && !committed && Boolean(kana);
+  const offer = active && prefs.romaji && !isComposing && selectedReading === undefined && Boolean(kana);
   const spellings = offer ? lookupSpellings(spellingIndex ??= buildSpellingIndex(catalog.words), kana)
     .filter(form => form !== kana && form !== input) : [];
   const ready = !isComposing && Boolean(input.trim()) &&
-    (reading ? (draft?.complete ?? isKanaReading(input)) : (!prefs.romaji || !roman || committed));
+    (reading ? (draft?.complete ?? isKanaReading(submittedInput)) : (!prefs.romaji || !roman || selectedReading !== undefined));
   const showKana = active && modeInUse === 'reading' && prefs.appKana;
   const keyboardViewport = useQuizKeyboard(active && !showKana, field);
   const style = keyboardViewport ? {
@@ -43,7 +45,7 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
 
   function reset() {
     setInput('');
-    setCommitted(false);
+    setSelectedReading(undefined);
     composing.current = false;
     setIsComposing(false);
     caret.current = { start: 0, end: 0 };
@@ -55,12 +57,12 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
     reset();
   }
   function changeInput(value: string) {
-    setCommitted(false);
+    setSelectedReading(undefined);
     setInput(value);
   }
   function selectSpelling(form: string) {
     if (busy || composing.current) return;
-    setCommitted(true);
+    setSelectedReading(input);
     setInput(form);
     caret.current = { start: form.length, end: form.length };
     field.current?.focus({ preventScroll: true });
@@ -74,7 +76,7 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
   function tapKana(operation: KanaEdit) {
     const { start, end } = caret.current;
     const next = editKana(input, start, end, operation);
-    setInput(next.text);
+    changeInput(next.text);
     caret.current = { start: next.caret, end: next.caret };
     requestAnimationFrame(() => {
       const current = field.current;
@@ -83,7 +85,7 @@ export function useJapaneseQuizInput(word: Word | undefined | null | false, acti
   }
 
   return {
-    input, changeInput, selectSpelling, spellings, plainKana: offer && roman ? kana : '', mode: modeInUse, readingAvailable, spellingAvailable, busy, choose, showKana, romaji: prefs.romaji, reset, composing, isComposing, setIsComposing,
+    input, submittedInput, changeInput, selectSpelling, spellings, plainKana: offer && roman && !reading ? kana : '', mode: modeInUse, readingAvailable, spellingAvailable, busy, choose, showKana, romaji: prefs.romaji, reset, composing, isComposing, setIsComposing,
     ready, draft, field, updateCaret, tapKana, style,
     classNames: [showKana && 'use-kana-pad', keyboardViewport && 'has-os-keyboard'].filter(Boolean).join(' '),
   };
@@ -103,7 +105,7 @@ export function QuizAnswerForm({ answer, onGrade, onSkip }: {
 }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!answer.busy && !answer.composing.current && answer.ready) onGrade(answer.input.trim(), answer.mode);
+    if (!answer.busy && !answer.composing.current && answer.ready) onGrade(answer.submittedInput, answer.mode);
   }
 
   const reading = answer.mode === 'reading';
@@ -132,12 +134,7 @@ export function QuizAnswerForm({ answer, onGrade, onSkip }: {
     </div>}
     {reading && !answer.romaji && answer.input.trim() && !answer.isComposing && !answer.ready && <p className="native-key-hint">자동 변환이 꺼져 있어요. 가나로 입력해 주세요.</p>}
     {answer.showKana && <KanaPad disabled={answer.busy} onKey={answer.tapKana} />}
-    {(answer.spellings.length > 0 || answer.plainKana) && <div className="spelling-choices" role="group" aria-label="일본어 표기 변환 후보">
-      {answer.spellings.map(form => <button key={form} type="button" lang="ja" disabled={answer.busy}
-        onPointerDown={event => event.preventDefault()} onClick={() => answer.selectSpelling(form)}>{form}</button>)}
-      {answer.plainKana && <button type="button" className="keep-kana" disabled={answer.busy}
-        onPointerDown={event => event.preventDefault()} onClick={() => answer.selectSpelling(answer.plainKana)}>가나 그대로</button>}
-    </div>}
+    <SpellingChoices forms={answer.spellings} plainKana={answer.plainKana} select={answer.selectSpelling} disabled={answer.busy} />
     {!reading && !answer.input.trim() && <p className="native-key-hint">{answer.romaji
       ? '발음을 치고 후보를 고르거나 일본어 표기를 직접 입력해요.'
       : '한자 표기는 기기 일본어 키보드를 써요.'}</p>}

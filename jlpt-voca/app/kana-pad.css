@@ -88,3 +88,6 @@
   .lesson-screen.has-os-keyboard:has(.spelling-choices) { padding-bottom: 248px; }
   .spelling-choices { padding-bottom: 2px; }
 }
+
+.shelf-kana { margin-top: 6px; }
+.word-shelf .spelling-choices { margin-top: 4px; }

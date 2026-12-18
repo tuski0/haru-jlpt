@@ -110,7 +110,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
 
   async function grade(skip = false) {
     if (!quiz || answerInput.composing.current || (!skip && !answerInput.ready) || feedback || busy) return;
-    const submitted = skip ? '' : answerInput.input.trim();
+    const submitted = skip ? '' : answerInput.submittedInput;
     let answer: DailyAnswer | undefined;
     if (await mutate(async () => {
       const result = skip ? { correct: false, answer: expectedAnswer(quiz, quizMode) } : await checkAnswer(quiz, submitted, quizMode);

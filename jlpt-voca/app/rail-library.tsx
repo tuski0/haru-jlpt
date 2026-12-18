@@ -1,8 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { dailyStreak, localDay, MASTERY_STEP, type DailyProgress } from '../lib/daily';
 import type { Level, Word } from '../lib/vocabulary';
+import { previewReading, isKanaReading } from '../lib/japanese';
+import { buildSpellingIndex, lookupSpellings } from '../lib/spelling-candidates';
+import { useStudySettings } from './study-settings';
+import SpellingChoices from './spelling-choices';
 import { legacyUrl, RailIcon } from './rail-design';
 
 const PAGE_SIZE = 30;
@@ -18,18 +22,33 @@ const filters = [
 
 export function RailLibrary({ level, words, progress, onBatch }: { level: Level; words: Word[]; progress: DailyProgress; onBatch: () => void }) {
   const [query, setQuery] = useState('');
+  const [composing, setComposing] = useState(false);
+  const [selected, setSelected] = useState(false);
+  const { prefs } = useStudySettings();
+  const field = useRef<HTMLInputElement>(null);
+  const index = useMemo(() => buildSpellingIndex(words), [words]);
+  const draft = prefs.romaji && !composing && !selected && /[a-z]/i.test(query.normalize('NFKC')) ? previewReading(query) : undefined;
+  const reading = draft?.complete ? draft.kana : !draft && !composing && isKanaReading(query) ? query : '';
+  const candidates = prefs.romaji && !selected && reading ? lookupSpellings(index, reading).filter(form => form !== query && form !== reading) : [];
+  function changeQuery(value: string, picked = false) {
+    setSelected(picked); setQuery(value); setVisible(PAGE_SIZE); setRevealed(undefined);
+  }
   const [filter, setFilter] = useState<(typeof filters)[number]['id']>('all');
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [hideMeanings, setHideMeanings] = useState(false);
   const [revealed, setRevealed] = useState<string>();
   const needle = normalizeSearch(query);
+  const kanaNeedle = draft?.complete ? normalizeSearch(draft.kana) : '';
   const results = useMemo(() => words.filter(word => {
     const card = progress.daily?.cards[word.id];
     if (filter === 'learned' && !card && !progress.learned[word.id]) return false;
     if (filter === 'difficult' && !card?.marked && !progress.difficult[word.id]) return false;
     return !needle || [word.w, word.r, word.ko, ...(word.spellings ?? []), ...(word.readings ?? [])]
-      .some(field => normalizeSearch(field).includes(needle));
-  }), [filter, needle, progress, words]);
+      .some(field => {
+        const normalized = normalizeSearch(field);
+        return normalized.includes(needle) || Boolean(kanaNeedle && normalized.includes(kanaNeedle));
+      });
+  }), [filter, needle, kanaNeedle, progress, words]);
 
   return <div className="rail-library">
     <header className="view-intro workspace-intro">
@@ -41,12 +60,16 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
     <section className="app-sheet word-shelf" aria-label="단어 검색과 목록">
       <div className="shelf-tools">
         <label htmlFor="rail-word-search"><RailIcon name="search" /><span className="visually-hidden">단어 검색</span></label>
-        <input id="rail-word-search" type="search" value={query} placeholder="일본어 · 읽기 · 한국어 뜻" onChange={event => {
-          setRevealed(undefined);
-          setQuery(event.target.value);
-          setVisible(PAGE_SIZE);
-        }} />
+        <input ref={field} id="rail-word-search" type="search" value={query} placeholder="한국어 · 일본어 · 영문 발음"
+          autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+          onCompositionStart={() => setComposing(true)} onCompositionEnd={event => {
+            setComposing(false); changeQuery(event.currentTarget.value);
+          }} onChange={event => changeQuery(event.target.value)} />
       </div>
+      {draft?.complete && <div className="kana-preview shelf-kana"><span>가나 검색</span><output htmlFor="rail-word-search" lang="ja">{draft.kana}</output></div>}
+      <SpellingChoices forms={candidates} plainKana={draft?.complete ? draft.kana : ''} select={form => {
+        changeQuery(form, true); field.current?.focus({ preventScroll: true });
+      }} />
       <div className="filter-chips" role="group" aria-label="학습 상태">
         {filters.map(item => <button type="button" key={item.id} aria-pressed={filter === item.id} onClick={() => {
           setRevealed(undefined); setFilter(item.id); setVisible(PAGE_SIZE);

@@ -56,7 +56,7 @@ export function SettingsButton({ busy, local }: { busy: boolean; local: boolean 
           <span><b>영문 → 가나 자동 변환</b><small>영문으로 입력하면, 예를 들어 au가 あう로 바뀌어요.</small></span>
           <input type="checkbox" role="switch" checked={prefs.romaji} onChange={event => change('romaji', event.target.checked)} />
         </label>
-        <p className="settings-note">자동 변환이 켜져 있으면 표기 문제에서 단어장 후보를 선택할 수 있어요. 기기의 일본어 키보드로 직접 입력해도 돼요.{local && ' 이 설정은 이 브라우저에 저장돼요.'}</p>
+        <p className="settings-note">자동 변환이 켜져 있으면 답안이나 단어장 검색에서 변환 후보를 선택할 수 있어요. 기기의 일본어 키보드로 직접 입력해도 돼요.{local && ' 이 설정은 이 브라우저에 저장돼요.'}</p>
       </section>
     </dialog>
   </>;

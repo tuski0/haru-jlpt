@@ -218,6 +218,12 @@ try {
   })()`);
   await body('검색 결과');
   assert.equal(await evaluate("document.querySelector('.shelf-row [lang=ja]')?.innerText"), '青');
+  await typeText('rail-word-search', 'hashi');
+  await body('はし');
+  assert.deepEqual(new Set(await evaluate(`Array.from(document.querySelectorAll('.word-shelf .spelling-choices button[lang=ja]'), b => b.textContent)`)), new Set(['橋', '箸']));
+  await click('橋');
+  assert.equal(await evaluate("document.querySelector('#rail-word-search').value"), '橋');
+  assert.equal(await evaluate("document.querySelectorAll('.shelf-word').length"), 1);
   await level('N3');
   await body('N3 ·');
   await typeText('rail-word-search', '重視');
@@ -345,7 +351,10 @@ try {
   await hardwareKey('u');
   await readValue('au');
   await seesKana('あう');
-  assert.equal(await evaluate("document.querySelector('.spelling-choices')"), null);
+  assert.deepEqual(new Set(await evaluate(`Array.from(document.querySelectorAll('.spelling-choices button[lang=ja]'), b => b.textContent)`)), new Set(['会う', '合う', '遭う']));
+  await click('会う');
+  await readValue('会う');
+  await seesKana('あう');
   await until('Romaji preview moved native confirm underneath the keyboard', () => evaluate("document.querySelector('button[form=rail-quiz-form]').getBoundingClientRect().bottom <= 512"));
   await evaluate(`document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'));`);
   await until('Focus layout did not reset after blur', () => evaluate("document.querySelector('.has-os-keyboard') === null"));
