@@ -2,7 +2,7 @@ import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerE
 import { flickDirection, flickDirections, flickGlyph, type FlickDirection, type FlickKey } from '../lib/flick';
 import type { KanaEdit, KanaScript } from '../lib/japanese';
 
-type Gesture = { key: FlickKey; pointer: number; x: number; y: number; cx: number; cy: number };
+type Gesture = { key: FlickKey; pointer: number; x: number; y: number; cx: number };
 const layout = ['あ', 'か', 'さ', 'た', 'な', 'は', 'ま', 'や', 'ら', 'voice', 'わ', 'delete'] as const;
 const arrows: Record<string, FlickDirection | undefined> = {
   ArrowLeft: 'left', ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down',
@@ -10,7 +10,7 @@ const arrows: Record<string, FlickDirection | undefined> = {
 
 export default function KanaPad({ onKey, disabled }: { onKey: (key: KanaEdit) => void; disabled: boolean }) {
   const [script, setScript] = useState<KanaScript>('hiragana');
-  const [active, setActive] = useState<{ key: FlickKey; direction: FlickDirection; cx: number; cy: number }>();
+  const [active, setActive] = useState<{ key: FlickKey; direction: FlickDirection; cx: number }>();
   const gesture = useRef<Gesture>(undefined);
   const output = (key: FlickKey, direction: FlickDirection) => {
     const text = flickGlyph(key, direction, script);
@@ -22,15 +22,14 @@ export default function KanaPad({ onKey, disabled }: { onKey: (key: KanaEdit) =>
     const button = event.currentTarget;
     button.setPointerCapture(event.pointerId);
     const cx = button.offsetLeft + button.offsetWidth / 2;
-    const cy = button.offsetTop + button.offsetHeight / 2;
-    gesture.current = { key, pointer: event.pointerId, x: event.clientX, y: event.clientY, cx, cy };
-    setActive({ key, direction: 'tap', cx, cy });
+    gesture.current = { key, pointer: event.pointerId, x: event.clientX, y: event.clientY, cx };
+    setActive({ key, direction: 'tap', cx });
   }
   function move(event: PointerEvent<HTMLButtonElement>) {
     const from = gesture.current;
     if (from?.pointer !== event.pointerId) return;
     const direction = flickDirection(event.clientX - from.x, event.clientY - from.y);
-    setActive(prev => prev?.direction === direction ? prev : { key: from.key, direction, cx: from.cx, cy: from.cy });
+    setActive(prev => prev?.direction === direction ? prev : { key: from.key, direction, cx: from.cx });
   }
   function release(event: PointerEvent<HTMLButtonElement>, insert: boolean) {
     const from = gesture.current;
@@ -70,7 +69,7 @@ export default function KanaPad({ onKey, disabled }: { onKey: (key: KanaEdit) =>
           {flickGlyph(key, 'tap', script)}
         </button>)}
       {active && <span className="flick-directions" aria-hidden="true" style={{
-        '--flick-x': `${active.cx}px`, '--flick-y': `${active.cy}px`,
+        '--flick-x': `${active.cx}px`,
       } as CSSProperties}>
         {flickDirections.map(direction => <span key={direction} className={`flick-${direction}`}
           data-chosen={direction === active.direction}>{flickGlyph(active.key, direction, script)}</span>)}

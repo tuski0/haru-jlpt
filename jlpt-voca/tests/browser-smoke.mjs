@@ -208,8 +208,9 @@ try {
     if (!guide || guide.parentElement !== tray) return false;
     const edge = tray.getBoundingClientRect();
     const box = guide.getBoundingClientRect();
-    if (box.top < edge.top - 1 || box.bottom > edge.bottom + 1 ||
-        box.left < edge.left - 1 || box.right > edge.right + 1) return false;
+    if (box.top < 0 || box.bottom > edge.top - 14 || box.height < 110 ||
+        box.left < edge.left - 1 || box.right > edge.right + 1 ||
+        edge.width > 294 || parseFloat(getComputedStyle(guide.querySelector('[data-chosen=true]')).fontSize) < 30) return false;
     // It is normally pointer-transparent. Enable hit testing momentarily to measure paint order.
     guide.style.pointerEvents = 'auto';
     try {
