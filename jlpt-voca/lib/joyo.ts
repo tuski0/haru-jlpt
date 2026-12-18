@@ -23,7 +23,7 @@ const normalize = (value: string) => value.normalize('NFKC')
   .replace(/[ァ-ヶヽヾ]/gu, char => String.fromCharCode(char.charCodeAt(0) - 0x60))
   .replace(/[\s.・-]/gu, '');
 
-export function filterKanji(characters: readonly string[], readings: KanjiReadings, marks: KanjiMarks, filter: MarkFilter, query: string): string[] {
+export function filterKanji(characters: readonly string[], readings: KanjiReadings, marks: KanjiMarks, filter: MarkFilter, query: string, korean: KoreanGlosses = {}): string[] {
   const needle = normalize(query);
   const exact: string[] = [], prefix: string[] = [], contains: string[] = [];
   for (const kanji of characters) {
@@ -34,11 +34,32 @@ export function filterKanji(characters: readonly string[], readings: KanjiReadin
       continue;
     }
     const info = readings[kanji];
-    if (!info) continue;
-    const names = [...(info.on ?? []), ...(info.kun ?? [])].map(normalize);
+    const koreanEntry = korean[kanji];
+    const names = [
+      ...(info?.on ?? []), ...(info?.kun ?? []),
+      ...(koreanEntry ? [koreanGloss(kanji, korean), koreanEntry.hun, koreanEntry.eum] : []),
+    ].filter(Boolean).map(normalize);
     if (names.includes(needle)) exact.push(kanji);
     else if (names.some(variant => variant.startsWith(needle))) prefix.push(kanji);
     else if (names.some(variant => variant.includes(needle))) contains.push(kanji);
   }
   return [...exact, ...prefix, ...contains];
+}
+
+export const KANJI_BATCH_LENGTH = 10;
+
+// Start at the first set with a new glyph; after seeing every glyph in the
+// stage, go back to the first explicitly marked review, if any.
+export function resumeBatch(glyphs: readonly string[], marks: KanjiMarks): number {
+  const unmarked = glyphs.findIndex(glyph => !marks[glyph]);
+  const review = unmarked === -1 ? glyphs.findIndex(glyph => marks[glyph] === 'review') : -1;
+  const index = unmarked >= 0 ? unmarked : review >= 0 ? review : 0;
+  return Math.floor(index / KANJI_BATCH_LENGTH);
+}
+
+export type KoreanGlosses = Record<string, { hun: string; eum: string; usage?: 'japanese-reference' }>;
+
+export function koreanGloss(glyph: string, glossary: KoreanGlosses): string {
+  const entry = glossary[glyph];
+  return entry?.hun && entry.eum ? `${entry.hun} ${entry.eum}` : '';
 }

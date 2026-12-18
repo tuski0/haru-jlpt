@@ -75,3 +75,62 @@
   .kanji-dialog-in { padding-bottom: max(19px, env(safe-area-inset-bottom)); }
   .rail-nav button { padding-inline: 1px; white-space: nowrap; }
 }
+
+/* The learning track is small and separate from the directory. */
+.joyo-plan .joyo-stage {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 10px;
+  font-size: 14px; font-weight: 650; padding: 0 0 14px; border-bottom: 1px solid var(--line);
+}
+.joyo-stage select {
+  min-width: 0; min-height: 44px; padding: 7px 8px; border-color: var(--line); border-radius: 9px;
+  background: #f8f7fc; font-size: 15px; font-weight: 690;
+}
+.joyo-plan .joyo-progress-head { margin: 13px 0 0; }
+.joyo-plan .joyo-progress-head h2 { font-size: 15px; margin: 0; }
+.joyo-progress-head strong { font-size: 14px; color: var(--violet-dark); font-weight: 650; }
+.joyo-plan .book-progress { display: block; margin-top: 7px; height: 8px; }
+.joyo-plan .joyo-review-count { color: var(--muted); font-size: 13px; margin: 5px 0 0; }
+.joyo-plan .joyo-batch-head { margin: 17px 0 9px; }
+.joyo-plan .joyo-batch-head h2 { margin: 0; font-size: 19px; }
+.joyo-batch-head span { color: var(--muted); font-size: 13px; }
+.joyo-lesson-grid { grid-template-columns: repeat(5, minmax(0,1fr)); margin-bottom: 12px; }
+.joyo-lesson-grid .kanji-tile {
+  min-width: 44px; min-height: 61px; align-content: center; line-height: 1.15; gap: 3px; padding: 6px 1px;
+}
+.joyo-lesson-grid .kanji-tile[aria-current] { border-color: #a590e1; outline: 1px solid #a590e1; }
+.joyo-lesson-grid .kanji-tile b { font-size: 24px; }
+.joyo-lesson-grid .kanji-tile small {
+  font-size: 11px; font-weight: 600; color: inherit; opacity: .86; max-width: 100%; overflow-wrap: anywhere;
+}
+.joyo-lesson-grid small em { font-style: normal; color: var(--violet-dark); font-size: 10px; }
+.joyo-plan > .app-primary { width: 100%; }
+.joyo-plan > .app-primary b { align-self: center; border-radius: 5px; padding: 1px 4px; background: #ffffff27; font-weight: 650; }
+.joyo-page-controls {
+  display: flex; justify-content: space-between; align-items: center; gap: 5px;
+  font-size: 14px; color: var(--muted);
+}
+.joyo-page-controls button { padding-inline: 5px; }
+.joyo-plan .joyo-page-controls { margin-top: 4px; }
+.joyo-plan:has(.joyo-page-controls) { padding-bottom: 8px; }
+.joyo-shortcuts { display: flex; gap: 8px; flex-wrap: wrap; }
+.joyo-shortcuts button { flex: 1 1 200px; margin: 0; background: white; }
+.joyo-shortcuts button:hover { background: var(--lavender); }
+.joyo-shortcuts b { margin-left: 3px; }
+.rail-kanji .learn-note { text-align: center; font-size: 13px; }
+.joyo-lookup-header { margin: 0 0 8px; }
+.joyo-lookup-header h2 { font-size: 19px; margin: 0; letter-spacing: -.04em; }
+.joyo-korean { text-align: center; margin: 3px 0 0; color: var(--ink); font-size: 12px; line-height: 1.4; }
+.kanji-card .joyo-korean span { display: block; color: var(--muted); font-size: 11px; }
+.kanji-card .joyo-korean em { font-style: normal; color: var(--muted); font-size: 11px; }
+.kanji-card .joyo-korean strong { display: block; margin: 2px 0; font-size: 15px; }
+.kanji-card button.joyo-korean { padding: 0; width: 100%; line-height: 1.4; color: var(--violet-dark); }
+.kanji-dialog .kanji-reading-label { color: var(--ink); font-weight: 700; margin: 0 0 5px; font-size: 14px; }
+.kanji-extra-readings summary { min-height: 44px; padding: 11px 0; cursor: pointer; color: var(--muted); font-size: 13px; }
+.joyo-detail-nav { margin-top: 8px; gap: 3px; }
+.joyo-detail-nav button { font-size: 14px; border: 1px solid var(--line); }
+.joyo-detail-nav button:last-child { color: var(--violet-dark); background: var(--lavender); }
+@media (max-width: 370px) {
+  .joyo-lesson-grid { gap: 4px; }
+  .joyo-lesson-grid .kanji-tile small { font-size: 10px; }
+  .kanji-dialog .joyo-strokes-svg { width: min(100%, 145px, 25dvh); }
+}

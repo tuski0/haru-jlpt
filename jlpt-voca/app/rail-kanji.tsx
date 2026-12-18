@@ -1,136 +1,297 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import characters from '../lib/joyo-characters.json';
-import { changeKanjiMark, filterKanji, readKanjiMarks, type KanjiMarks, type KanjiReadings, type Mark, type MarkFilter } from '../lib/joyo';
-import { fetchDiagrams, jsonResource, StrokeOrder, type Diagrams } from './kanji-details';
+import school from '../lib/joyo-school-grades.json';
+import { filterKanji, KANJI_BATCH_LENGTH, koreanGloss, resumeBatch, type KanjiMarks, type KanjiReadings, type KoreanGlosses, type Mark, type MarkFilter } from '../lib/joyo';
+import { kanjiKeys, loadKanjiMarks, writeKanjiMark } from '../lib/joyo-storage';
+import { fetchDiagrams, jsonResource, StrokeOrder } from './kanji-details';
 import { RailIcon } from './rail-design';
 import './rail-kanji.css';
 
 const fetchReadings = jsonResource<KanjiReadings>('/joyo-readings.json');
+const fetchOfficial = jsonResource<KanjiReadings>('/joyo-official-readings.json');
+const fetchKorean = jsonResource<KoreanGlosses>('/joyo-ko.json');
 const officialIndex: ReadonlySet<string> = new Set(characters);
-const PAGE_SIZE = 60;
+const schoolKanji = new Set(Object.values(school).flatMap(group => [...group]));
+const stages = [
+  ...Object.values(school).map((group, i) => ({ label: `초등 ${i + 1}학년`, glyphs: [...group] })),
+  { label: '나머지 상용한자', glyphs: characters.filter(char => !schoolKanji.has(char)) },
+];
+const PAGE_SIZE = 30;
 const labels = { all: '전체', new: '미학습', seen: '학습함', review: '다시 보기' } as const;
 const filters = ['all', 'new', 'seen', 'review'] as const;
 const markOptions = ['seen', 'review'] as const;
-const none: KanjiReadings = {};
+const none = {};
 const plainReading = (value: string) => value.replace(/\./g, '').replace(/^-|-$/g, '');
+
 type Resource<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; result: T };
-type DetailProps = { glyph: string; reading?: KanjiReadings[string]; loading: boolean; error: boolean; marks: KanjiMarks; locked: boolean; toggle: (mark: Mark) => void; retryReadings: () => void };
+function useResource<T>(fetcher: () => Promise<T>, enabled = true) {
+  const [resource, setResource] = useState<Resource<T>>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    fetcher().then(result => { if (active) setResource({ status: 'ready', result }); },
+      () => { if (active) setResource({ status: 'error' }); });
+    return () => { active = false; };
+  }, [fetcher, enabled, attempt]);
+
+  return [resource, () => { setResource({ status: 'loading' }); setAttempt(n => n + 1); }] as const;
+}
+
+type Cursor = { stage: number; page: number; glyph: string };
+
+function parseCursor(text: string | null): Cursor | undefined {
+  if (!text) return undefined;
+  try {
+    const item = JSON.parse(text) as Partial<Cursor> | null;
+    if (!item || !Number.isInteger(item.stage) || !Number.isInteger(item.page) || typeof item.glyph !== 'string') return;
+    const group = stages[item.stage]?.glyphs;
+    const index = group?.indexOf(item.glyph) ?? -1;
+    if (index !== -1 && Math.floor(index / KANJI_BATCH_LENGTH) === item.page) return item as Cursor;
+  } catch { /* An invalid shortcut is not a study record. */ }
+}
+
+type DetailProps = {
+  glyph: string;
+  dictionary: Resource<KanjiReadings>;
+  official: Resource<KanjiReadings>;
+  korean: Resource<KoreanGlosses>;
+  mark?: Mark;
+  locked: boolean;
+  toggle: (mark: Mark) => void;
+  retryReadings: () => void;
+  retryOfficial: () => void;
+  retryKorean: () => void;
+  step?: { number: number; total: number; previous?: () => void; next?: () => void; finish: () => void };
+};
 
 export default function RailKanji({ account }: { account?: string }) {
-  const storageKey = `haru-jlpt-kanji-progress-v1:${account ?? 'local'}`;
+  const keys = useMemo(() => kanjiKeys(account), [account]);
   const [marks, setMarks] = useState<KanjiMarks>({});
   const [accessible, setAccessible] = useState(false);
   const [storageError, setStorageError] = useState('');
-  const [readings, setReadings] = useState<Resource<KanjiReadings>>({ status: 'loading' });
-  const [attempt, setAttempt] = useState(0);
+  const [mode, setMode] = useState<'study' | 'lookup'>('study');
+  const [stage, setStage] = useState(0);
+  const [page, setPage] = useState<number>();
+  const [cursor, setCursor] = useState<Cursor>();
+  const [lookupPage, setLookupPage] = useState(0);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<MarkFilter>('all');
-  const [visible, setVisible] = useState(PAGE_SIZE);
   const [glyph, setGlyph] = useState('');
   const [announcement, setAnnouncement] = useState('');
+  const [dictionary, retryReadings] = useResource(fetchReadings, Boolean(glyph) || mode === 'lookup');
+  const [official, retryOfficial] = useResource(fetchOfficial, Boolean(glyph) || mode === 'lookup');
+  const [korean, retryKorean] = useResource(fetchKorean);
   const modal = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const invoker = useRef<HTMLButtonElement>(null);
+  const lookupHeading = useRef<HTMLHeadingElement>(null);
+  const progressTitle = useId();
+  const [studyDialog, setStudyDialog] = useState(false);
 
   useEffect(() => {
+    const refresh = () => setMarks(loadKanjiMarks(window.localStorage, keys, officialIndex));
     try {
-      setMarks(readKanjiMarks(window.localStorage.getItem(storageKey), officialIndex));
+      refresh();
+      const savedStage = window.localStorage.getItem(keys.stage);
+      const previous = parseCursor(window.localStorage.getItem(keys.cursor));
+      setCursor(previous);
+      if (savedStage !== null && /^[0-6]$/.test(savedStage)) setStage(Number(savedStage));
+      else if (previous) setStage(previous.stage);
       setAccessible(true);
     } catch {
-      setStorageError('저장된 한자 기록을 읽지 못했어요. 이 브라우저의 저장 설정을 확인해 주세요.');
+      setStorageError('저장된 한자 기록을 읽지 못했어요. 브라우저 저장 설정을 확인해 주세요.');
     }
-  }, [storageKey]);
 
-  useEffect(() => {
-    let active = true;
-    fetchReadings().then(result => { if (active) setReadings({ status: 'ready', result }); },
-      () => { if (active) setReadings({ status: 'error' }); });
-    return () => { active = false; };
-  }, [attempt]);
+    const sync = (event: StorageEvent) => {
+      if (event.storageArea !== window.localStorage) return;
+      try {
+        if (event.key === null || event.key === keys.legacy || event.key.startsWith(keys.prefix)) refresh();
+        if (event.key === null || event.key === keys.cursor) setCursor(parseCursor(window.localStorage.getItem(keys.cursor)));
+      } catch { setStorageError('다른 탭에 저장된 한자 기록을 확인하지 못했어요.'); }
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [keys]);
 
-  const dictionary = readings.status === 'ready' ? readings.result : none;
-  const results = useMemo(() => filterKanji(characters, dictionary, marks, filter, query), [dictionary, marks, filter, query]);
+  const readings = useMemo<KanjiReadings>(() => {
+    const common = dictionary.status === 'ready' ? dictionary.result : none;
+    const standard = official.status === 'ready' ? official.result : none;
+    const union: KanjiReadings = {};
+    for (const glyph of characters) union[glyph] = {
+      on: [...(common[glyph]?.on ?? []), ...(standard[glyph]?.on ?? [])],
+      kun: [...(common[glyph]?.kun ?? []), ...(standard[glyph]?.kun ?? [])],
+    };
+    return union;
+  }, [dictionary, official]);
+  const glosses: KoreanGlosses = korean.status === 'ready' ? korean.result : none;
+  const results = useMemo(() => filterKanji(characters, readings, marks, filter, query, glosses),
+    [readings, marks, filter, query, glosses]);
   const counts = useMemo(() => {
     const counts = { all: characters.length, new: characters.length, seen: 0, review: 0 };
-    for (const mark of Object.values(marks)) if (mark) {
-      counts.new--; counts[mark]++;
-    }
+    for (const mark of Object.values(marks)) if (mark) { counts.new--; counts[mark]++; }
     return counts;
   }, [marks]);
+  const stageGlyphs = stages[stage].glyphs;
+  const studyPage = page ?? (cursor?.stage === stage ? cursor.page : resumeBatch(stageGlyphs, marks));
+  const stepGlyphs = stageGlyphs.slice(studyPage * KANJI_BATCH_LENGTH, (studyPage + 1) * KANJI_BATCH_LENGTH);
+  const pages = Math.ceil(stageGlyphs.length / KANJI_BATCH_LENGTH);
+  const first = stepGlyphs.find(glyph => !marks[glyph]) ?? stepGlyphs.find(glyph => marks[glyph] === 'review') ?? stepGlyphs[0];
+  const seen = stageGlyphs.filter(glyph => marks[glyph] === 'seen').length;
+  const revisit = stageGlyphs.filter(glyph => marks[glyph] === 'review').length;
+  const activeCursor = cursor?.stage === stage && cursor.page === studyPage ? cursor : undefined;
+  const catalogPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
+  const catalogPage = Math.min(lookupPage, catalogPages - 1);
 
-  function setSearch(value: string) {
-    setQuery(value);
-    setVisible(PAGE_SIZE);
-  }
-
-  function toggle(mark: Mark) {
+  async function toggle(mark: Mark) {
     if (!accessible || !glyph) return;
-    const next = changeKanjiMark(marks, glyph, mark);
+    const target = glyph;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify(next));
-      setMarks(next);
-      setStorageError('');
-      setAnnouncement(next[glyph] ? `${labels[next[glyph]]}로 표시했어요.` : '학습 표시를 지웠어요.');
+      const storage = window.localStorage;
+      function save() {
+        const latest = loadKanjiMarks(storage, keys, officialIndex);
+        const next = latest[target] === mark ? undefined : mark;
+        writeKanjiMark(next, target, storage, keys, officialIndex);
+        setMarks(loadKanjiMarks(storage, keys, officialIndex));
+        setStorageError('');
+        setAnnouncement(next ? `${labels[next]}로 표시했어요.` : '학습 표시를 지웠어요.');
+      }
+      // Only the same glyph needs serializing. A per-glyph key also keeps
+      // unrelated progress safe in older browsers without Web Locks.
+      if (navigator.locks) await navigator.locks.request(keys.prefix + target, save);
+      else save();
     } catch {
       setStorageError('이 브라우저에 학습 표시를 저장하지 못했어요.');
     }
   }
 
-  function retryReadings() {
-    setReadings({ status: 'loading' });
-    setAttempt(n => n + 1);
+  function selectStage(next: number) {
+    setStage(next);
+    setPage(undefined);
+    try { window.localStorage.setItem(keys.stage, String(next)); }
+    catch { setStorageError('선택한 학습 단계를 저장하지 못했어요.'); }
   }
+
+  function openGlyph(next: string, study?: { stage: number; page: number }, trigger?: HTMLButtonElement) {
+    if (trigger) invoker.current = trigger;
+    setGlyph(next);
+    setAnnouncement('');
+    setStudyDialog(Boolean(study));
+    if (study) {
+      const latest = { ...study, glyph: next };
+      setPage(study.page);
+      setCursor(latest);
+      try { window.localStorage.setItem(keys.cursor, JSON.stringify(latest)); }
+      catch { setStorageError('이어 볼 한자를 저장하지 못했어요.'); }
+    }
+    if (!modal.current?.open) modal.current?.showModal();
+  }
+
+  function lookup(nextFilter: MarkFilter = 'all') {
+    setMode('lookup');
+    setFilter(nextFilter);
+    setLookupPage(0);
+    setQuery('');
+    window.requestAnimationFrame(() => lookupHeading.current?.focus({ preventScroll: true }));
+  }
+
+  function tile(char: string, fromStudy = false) {
+    const gloss = fromStudy && koreanGloss(char, glosses);
+    const note = fromStudy && glosses[char]?.usage === 'japanese-reference';
+    return <li key={char}><button className="kanji-tile" type="button" data-mark={marks[char]} data-glyph={char}
+      aria-haspopup="dialog" aria-label={[char, gloss, note && '일본 한자 참고', marks[char] && labels[marks[char]]].filter(Boolean).join(' · ')}
+      onClick={event => openGlyph(char, fromStudy ? { stage, page: studyPage } : undefined, event.currentTarget)}>
+      <b lang="ja">{char}</b>
+      {gloss && <small>{gloss}{note && <em> 참고</em>}</small>}
+      {marks[char] && <RailIcon name={marks[char] === 'seen' ? 'check' : 'repeat'} />}
+    </button></li>;
+  }
+
+  const number = stepGlyphs.indexOf(glyph);
+  const step: DetailProps['step'] = studyDialog && number !== -1 ? {
+    number: number + 1, total: stepGlyphs.length,
+    previous: number > 0 ? () => openGlyph(stepGlyphs[number - 1], { stage, page: studyPage }) : undefined,
+    next: number + 1 < stepGlyphs.length ? () => openGlyph(stepGlyphs[number + 1], { stage, page: studyPage }) : undefined,
+    finish: () => modal.current?.close(),
+  } : undefined;
 
   return <div className="rail-kanji">
     <header className="view-intro workspace-intro">
-      <span>일본 문화청 상용한자 · 급수 공통</span>
-      <h1>한자 익히기</h1>
+      <span>한 번에 열 글자씩</span>
+      <h1>한자 학습</h1>
     </header>
-    <section className="app-sheet kanji-shelf" aria-label="상용한자 찾아보기">
-      <div className="shelf-tools">
-        <label htmlFor="joyo-query"><RailIcon name="search" /><span className="visually-hidden">한자 또는 가나 읽기 검색</span></label>
-        <input ref={search} id="joyo-query" type="search" placeholder="한자 또는 읽기 (例: 水, みず)" value={query} onChange={event => setSearch(event.target.value)} />
+    {storageError && <p role="status" className="kanji-load-note">{storageError}</p>}
+
+    {mode === 'study' ? <>
+      <section className="app-sheet joyo-plan" aria-labelledby={progressTitle}>
+        <label className="joyo-stage"><span>학습 단계</span>
+          <select aria-label="한자 학습 단계" value={stage} onChange={event => selectStage(Number(event.target.value))}>
+            {stages.map((group, i) => <option value={i} key={group.label}>{group.label} · {group.glyphs.length.toLocaleString('ko-KR')}자</option>)}
+          </select>
+        </label>
+        <div className="section-split joyo-progress-head"><h2 id={progressTitle}>단계 진도</h2>
+          <strong>학습함 {seen} / {stageGlyphs.length.toLocaleString('ko-KR')}자</strong>
+        </div>
+        <progress className="book-progress" value={seen} max={stageGlyphs.length} aria-labelledby={progressTitle} />
+        {revisit > 0 && <p className="joyo-review-count">이 단계에서 다시 볼 한자 {revisit}자</p>}
+        <div className="section-split joyo-batch-head">
+          <h2>{studyPage === 0 ? '첫 묶음' : `${studyPage + 1}번째 묶음`}</h2>
+          <span>{studyPage * KANJI_BATCH_LENGTH + 1}–{studyPage * KANJI_BATCH_LENGTH + stepGlyphs.length}번째 글자</span>
+        </div>
+        <ul className="kanji-grid joyo-lesson-grid" aria-label="지금 배울 한자">{stepGlyphs.map(glyph => tile(glyph, true))}</ul>
+        <button type="button" className="app-primary" onClick={event => openGlyph(activeCursor?.glyph ?? first, { stage, page: studyPage }, event.currentTarget)}>
+          {activeCursor ? '이어서 공부하기' : '이 묶음 공부하기'}{activeCursor && <b lang="ja">{activeCursor.glyph}</b>} <RailIcon name="arrow" />
+        </button>
+        <div className="joyo-page-controls">
+          <button className="app-text-btn" type="button" disabled={studyPage < 1} onClick={() => setPage(studyPage - 1)}>이전 묶음</button>
+          <span>{studyPage + 1} / {pages}</span>
+          <button className="app-text-btn" type="button" disabled={studyPage + 1 >= pages} onClick={() => setPage(studyPage + 1)}>다음 묶음</button>
+        </div>
+      </section>
+      <div className="joyo-shortcuts">
+        {!!counts.review && <button className="simple-row-action" type="button" onClick={() => lookup('review')}><span>다시 볼 한자 <b>{counts.review}자</b></span><RailIcon name="repeat" /></button>}
+        {cursor && !activeCursor && <button className="simple-row-action" type="button" onClick={event => {
+          selectStage(cursor.stage);
+          openGlyph(cursor.glyph, cursor, event.currentTarget);
+        }}><span>마지막으로 본 한자 <b lang="ja">{cursor.glyph}</b></span><RailIcon name="arrow" /></button>}
+        <button className="simple-row-action" type="button" onClick={() => lookup()}><span>전체 목록 · 한자 검색</span><RailIcon name="search" /></button>
       </div>
-      <div className="kanji-filters" role="group" aria-label="한자 학습 상태">
-        {filters.map(state => <button type="button" key={state} aria-pressed={filter === state} onClick={() => { setFilter(state); setVisible(PAGE_SIZE); }}>
-          {labels[state]}<span>{counts[state].toLocaleString('ko-KR')}</span>
-        </button>)}
+      <p className="learn-note">{stage < 6 ? '일본 문부과학성의 초등 학년별 배정 기준이에요.' : '초등 배정에 포함되지 않은 상용한자 1,110자예요.'}<br />묶음은 하루단어가 정한 순서예요.</p>
+    </> : <>
+      <div className="section-split joyo-lookup-header">
+        <h2 ref={lookupHeading} tabIndex={-1}>한자 찾아보기</h2>
+        <button className="app-text-btn" type="button" onClick={() => setMode('study')}>학습으로 돌아가기</button>
       </div>
-      {storageError && <p role="status" className="kanji-load-note">{storageError}</p>}
-      {readings.status === 'error' && <p className="kanji-load-note" role="status">
-        읽기 자료를 불러오지 못했어요. 한자 자체는 검색할 수 있어요. <button className="app-text-btn" type="button" onClick={retryReadings}>다시 불러오기</button>
-      </p>}
-      <p className="kanji-result-count" role="status">
-        {query.trim() && readings.status === 'loading' ? '읽기 자료 불러오는 중…' : query.trim()
-          ? `검색 결과 ${results.length.toLocaleString('ko-KR')}자`
-          : `${results.length.toLocaleString('ko-KR')}자 중 ${Math.min(results.length, visible)}자 표시`}
-      </p>
-      {results.length ? <ul className="kanji-grid" aria-label="상용한자 목록">
-        {results.slice(0, visible).map(char => <li key={char}>
-          <button className="kanji-tile" type="button" data-mark={marks[char]} data-glyph={char}
-            aria-haspopup="dialog" aria-label={marks[char] ? `${char} · ${labels[marks[char]]}` : char}
-            onClick={event => {
-              invoker.current = event.currentTarget;
-              setGlyph(char);
-              setAnnouncement('');
-              modal.current?.showModal();
-            }}>
-            <b lang="ja">{char}</b>
-            {marks[char] && <RailIcon name={marks[char] === 'seen' ? 'check' : 'repeat'} />}
-          </button>
-        </li>)}
-      </ul> : !(query.trim() && readings.status === 'loading') && <div className="kanji-empty">
-        <b>{query.trim() ? '일치하는 한자가 없어요.' : `${labels[filter]}로 표시한 한자가 아직 없어요.`}</b>
-        <p>{query.trim() ? '다른 글자나 가나로 검색하거나 학습 상태를 바꿔 보세요.' : '전체 목록에서 한자를 눌러 학습 상태를 표시할 수 있어요.'}</p>
-        {filter !== 'all' && <button className="app-text-btn" type="button" onClick={() => setFilter('all')}>전체 보기</button>}
-      </div>}
-      {visible < results.length && <button type="button" className="rail-secondary shelf-more" onClick={() => setVisible(n => n + PAGE_SIZE)}>
-        한자 {Math.min(PAGE_SIZE, results.length - visible)}자 더 보기
-      </button>}
-    </section>
-    <p className="learn-note"><RailIcon name="card" />한자를 눌러 읽기와 획순을 확인하세요.</p>
+      <section className="app-sheet kanji-shelf" aria-label="상용한자 찾아보기">
+        <div className="shelf-tools">
+          <label htmlFor="joyo-query"><RailIcon name="search" /><span className="visually-hidden">한자, 일본어 읽기 또는 한국어 훈·음 검색</span></label>
+          <input ref={search} id="joyo-query" type="search" placeholder="한자·가나·한국어 (水, みず, 물 수)" value={query} onChange={event => { setQuery(event.target.value); setLookupPage(0); }} />
+        </div>
+        <div className="kanji-filters" role="group" aria-label="한자 학습 상태">
+          {filters.map(state => <button type="button" key={state} aria-pressed={filter === state} onClick={() => { setFilter(state); setLookupPage(0); }}>
+            {labels[state]}<span>{counts[state].toLocaleString('ko-KR')}</span>
+          </button>)}
+        </div>
+        {dictionary.status === 'error' && official.status === 'error' && <p className="kanji-load-note" role="status">
+          일본어 읽기 자료를 불러오지 못했어요. 한자 자체는 검색할 수 있어요. <button className="app-text-btn" type="button" onClick={() => { retryReadings(); retryOfficial(); }}>다시 불러오기</button>
+        </p>}
+        <p className="kanji-result-count" role="status">{query.trim() ? '검색 결과' : '한자 목록'} {results.length.toLocaleString('ko-KR')}자</p>
+        {results.length ? <>
+          <ul className="kanji-grid" aria-label="상용한자 목록">{results.slice(catalogPage * PAGE_SIZE, (catalogPage + 1) * PAGE_SIZE).map(glyph => tile(glyph))}</ul>
+          {catalogPages > 1 && <div className="joyo-page-controls">
+            <button className="app-text-btn" type="button" disabled={catalogPage < 1} onClick={() => setLookupPage(catalogPage - 1)}>이전 페이지</button>
+            <span>{catalogPage + 1} / {catalogPages}</span>
+            <button className="app-text-btn" type="button" disabled={catalogPage + 1 >= catalogPages} onClick={() => setLookupPage(catalogPage + 1)}>다음 페이지</button>
+          </div>}
+        </> : <div className="kanji-empty">
+          <b>{query.trim() ? '일치하는 한자가 없어요.' : `${labels[filter]}로 표시한 한자가 아직 없어요.`}</b>
+          <p>{query.trim() ? '다른 글자나 읽기로 검색하거나 학습 상태를 바꿔 보세요.' : '전체 목록의 한자를 눌러 학습 상태를 표시할 수 있어요.'}</p>
+          {filter !== 'all' && <button className="app-text-btn" type="button" onClick={() => setFilter('all')}>전체 보기</button>}
+        </div>}
+      </section>
+    </>}
 
     <dialog className="kanji-dialog" aria-label="한자 상세" ref={modal} onClose={() => {
       setGlyph('');
@@ -139,9 +300,15 @@ export default function RailKanji({ account }: { account?: string }) {
     }} onClick={event => { if (event.currentTarget === event.target) modal.current?.close(); }}>
       <div className="kanji-dialog-in">
         <div className="kanji-dialog-top">
-          <span>상용한자</span><button className="settings-trigger" type="button" aria-label="한자 상세 닫기" onClick={() => modal.current?.close()}><RailIcon name="close" /></button>
+          <span>{studyDialog ? stages[stage].label : '상용한자'}</span><button className="settings-trigger" type="button" aria-label="한자 상세 닫기" onClick={() => modal.current?.close()}><RailIcon name="close" /></button>
         </div>
-        {glyph && <KanjiPanel key={glyph} glyph={glyph} reading={dictionary[glyph]} loading={readings.status === 'loading'} error={readings.status === 'error'} marks={marks} locked={!accessible} toggle={toggle} retryReadings={retryReadings} />}
+        {glyph && <KanjiPanel key={glyph} glyph={glyph} dictionary={dictionary} official={official} korean={korean}
+          mark={marks[glyph]} locked={!accessible} toggle={toggle} retryReadings={retryReadings} retryOfficial={retryOfficial} retryKorean={retryKorean} />}
+        {step && <div className="joyo-page-controls joyo-detail-nav">
+      <button className="app-text-btn" type="button" disabled={!step.previous} onClick={step.previous}>이전 한자</button>
+      <span aria-live="polite">{step.number} / {step.total}</span>
+      <button className="app-text-btn" type="button" onClick={step.next ?? step.finish}>{step.next ? '다음 한자' : '묶음으로 돌아가기'}</button>
+    </div>}
         <span className="visually-hidden" role="status">{announcement}</span>
         {storageError && <p role="status" className="kanji-load-note">{storageError}</p>}
       </div>
@@ -149,37 +316,50 @@ export default function RailKanji({ account }: { account?: string }) {
   </div>;
 }
 
-function KanjiPanel({ glyph, reading, loading, error, marks, locked, toggle, retryReadings }: DetailProps) {
-  const [diagrams, setDiagrams] = useState<Resource<Diagrams>>({ status: 'loading' });
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let active = true;
-    fetchDiagrams().then(result => { if (active) setDiagrams({ status: 'ready', result }); },
-      () => { if (active) setDiagrams({ status: 'error' }); });
-    return () => { active = false; };
-  }, [attempt]);
+function ReadingLines({ entry }: { entry?: KanjiReadings[string] }) {
+  return <dl>
+    {(['on', 'kun'] as const).map((type, i) => <div key={type}>
+      <dt>{i === 0 ? '음독' : '훈독'}</dt>
+      {entry?.[type]?.length ? <dd lang="ja">{[...new Set(entry[type].map(plainReading))].join(' ・ ')}</dd> : <dd className="no-reading">등록된 읽기 없음</dd>}
+    </div>)}
+  </dl>;
+}
 
+function KanjiPanel({ glyph, dictionary, official, korean, mark, locked, toggle, retryReadings, retryOfficial, retryKorean }: DetailProps) {
+  const [diagrams, retryDiagrams] = useResource(fetchDiagrams);
   const diagram = diagrams.status === 'ready' ? diagrams.result[glyph] : null;
   const total = diagram?.paths.length ?? 0;
+  const common = dictionary.status === 'ready' ? dictionary.result[glyph] : undefined;
+  const standard = official.status === 'ready' ? official.result[glyph] : undefined;
+  const gloss = korean.status === 'ready' ? koreanGloss(glyph, korean.result) : '';
+  const reference = korean.status === 'ready' && korean.result[glyph]?.usage === 'japanese-reference';
+  const extra = standard && common ? {
+    on: common.on?.filter(r => !standard.on?.map(plainReading).includes(plainReading(r))),
+    kun: common.kun?.filter(r => !standard.kun?.map(plainReading).includes(plainReading(r))),
+  } : undefined;
 
   return <>
     <div className="kanji-card">
-      <h2 className="kanji-large" lang="ja">{glyph}</h2>
+      <div className="joyo-glyph-block">
+        <h2 className="kanji-large" lang="ja">{glyph}</h2>
+        {gloss ? <p className="joyo-korean"><span>한국어 훈·음</span><strong>{gloss}</strong>{reference && <em>일본 한자 참고</em>}</p>
+          : korean.status === 'loading' ? <p className="joyo-korean" role="status">훈·음 불러오는 중…</p>
+          : korean.status === 'error' ? <button type="button" className="app-text-btn joyo-korean" onClick={retryKorean}>훈·음 다시 불러오기</button>
+          : <p className="joyo-korean">한국어 훈·음 자료 없음</p>}
+      </div>
       <div className="kanji-readings">
-        {loading ? <p role="status">읽기 자료 불러오는 중…</p> : error ? <>
-          <p role="status">읽기 자료를 불러오지 못했어요.</p>
-          <button className="app-text-btn" type="button" onClick={retryReadings}>읽기 다시 불러오기</button>
-        </> : <dl>
-          {(['on', 'kun'] as const).map((type, i) => <div key={type}>
-            <dt>{i === 0 ? '음독' : '훈독'}</dt>
-            {reading?.[type]?.length ? <dd lang="ja">{[...new Set(reading[type].map(plainReading))].join(' ・ ')}</dd> : <dd className="no-reading">등록된 읽기 없음</dd>}
-          </div>)}
-        </dl>}
+        <p className="kanji-reading-label">{standard ? '일본어 · 상용표 읽기' : common ? '일본어 · 사전 읽기' : '일본어 읽기'}</p>
+        {standard || common ? <ReadingLines entry={standard ?? common} /> : official.status === 'loading' || dictionary.status === 'loading'
+          ? <p role="status">읽기 자료 불러오는 중…</p> : <p>읽기 자료를 불러오지 못했어요.</p>}
+        {official.status === 'error' && <button className="app-text-btn" type="button" onClick={() => { retryOfficial(); if (!common) retryReadings(); }}>읽기 다시 불러오기</button>}
+        {!!(extra?.on?.length || extra?.kun?.length) && <details className="kanji-extra-readings">
+          <summary>사전 추가 읽기</summary><ReadingLines entry={extra} />
+        </details>}
       </div>
     </div>
     <div className="kanji-mark" role="group" aria-label="이 한자 학습 상태">
-      {markOptions.map(mark => <button key={mark} type="button" disabled={locked} aria-pressed={marks[glyph] === mark} onClick={() => toggle(mark)}>
-        <RailIcon name={mark === 'seen' ? 'check' : 'repeat'} />{labels[mark]}{marks[glyph] === mark && <span className="visually-hidden"> (선택 해제할 수 있음)</span>}
+      {markOptions.map(status => <button key={status} type="button" disabled={locked} aria-pressed={mark === status} onClick={() => toggle(status)}>
+        <RailIcon name={status === 'seen' ? 'check' : 'repeat'} />{labels[status]}{mark === status && <span className="visually-hidden"> (선택 해제할 수 있음)</span>}
       </button>)}
     </div>
     <section className="joyo-strokes" aria-label="획순">
@@ -188,10 +368,9 @@ function KanjiPanel({ glyph, reading, loading, error, marks, locked, toggle, ret
         : diagrams.status === 'loading' ? <p role="status">획순 불러오는 중…</p>
         : diagrams.status === 'error' ? <>
           <p role="status">획순 자료를 불러오지 못했어요. 읽기는 그대로 볼 수 있어요.</p>
-          <button className="app-text-btn" type="button" onClick={() => {
-            setDiagrams({ status: 'loading' }); setAttempt(n => n + 1);
-          }}>획순 다시 불러오기</button>
+          <button className="app-text-btn" type="button" onClick={retryDiagrams}>획순 다시 불러오기</button>
         </> : <p>이 글자의 획순 그림은 제공되지 않아요.</p>}
     </section>
+
   </>;
 }

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { changeKanjiMark, filterKanji, readKanjiMarks } from '../lib/joyo.ts';
+import { changeKanjiMark, filterKanji, koreanGloss, readKanjiMarks, resumeBatch, type KanjiMarks } from '../lib/joyo.ts';
+
+import { kanjiKeys, loadKanjiMarks, writeKanjiMark } from '../lib/joyo-storage.ts';
 
 const json = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const chars: string[] = json('../lib/joyo-characters.json');
@@ -48,4 +50,56 @@ test('independent marks sanitize restored records and can change, clear, and fil
   assert.deepEqual(changeKanjiMark(changed, '水', 'review'), { 火: 'review' });
   assert.equal(filterKanji(chars, readings, changed, 'new', '').length, 2134);
   assert.throws(() => readKanjiMarks('false', new Set(chars)));
+});
+
+test('MEXT stage memberships cover 1,026 unique kanji, leaving 1,110 ungraded Jōyō', () => {
+  const grades: Record<string, string> = json('../lib/joyo-school-grades.json');
+  assert.deepEqual(Object.values(grades).map(group => [...group].length), [80, 160, 200, 202, 193, 191]);
+  assert.equal(grades[1].slice(0, 10), '一二三四五六七八九十');
+  assert.ok(grades[4].includes('茨') && grades[4].includes('城'));
+  assert.ok(grades[5].includes('紀'));
+  assert.ok(grades[6].includes('胃'));
+  const school = new Set([...Object.values(grades).join('')]);
+  assert.equal(school.size, 1026);
+  assert.equal(chars.filter(char => !school.has(char)).length, 1110);
+});
+
+test('resumeBatch prioritizes a set with an unmarked glyph before explicit review', () => {
+  const numbers = '一二三四五六七八九十日月火水木'.split('');
+  const first = Object.fromEntries(numbers.slice(0, 10).map(glyph => [glyph, 'seen'])) as KanjiMarks;
+  first.三 = 'review';
+  assert.equal(resumeBatch(numbers, first), 1);
+  assert.equal(resumeBatch(numbers.slice(0, 10), first), 0);
+  assert.equal(resumeBatch(numbers, {}), 0);
+});
+
+test('storage preserves old marks, combines simultaneous writes, and scopes accounts', () => {
+  const map = new Map<string, string>();
+  const storage = {
+    get length() { return map.size; },
+    key: (index: number) => [...map.keys()][index] ?? null,
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => { map.set(key, value); },
+  };
+  const keys = kanjiKeys();
+  const second = kanjiKeys('another:account');
+  const allowed = new Set(chars);
+  const old = '{"一":"seen","二":"seen"}';
+  storage.setItem(keys.legacy, old);
+  assert.deepEqual(loadKanjiMarks(storage, keys, allowed), { 一: 'seen', 二: 'seen' });
+  writeKanjiMark('review', '三', storage, keys, allowed);
+  writeKanjiMark(undefined, '一', storage, keys, allowed);
+  writeKanjiMark('seen', '四', storage, keys, allowed);
+  writeKanjiMark('review', '二', storage, second, allowed);
+  assert.deepEqual(loadKanjiMarks(storage, keys, allowed), { 二: 'seen', 三: 'review', 四: 'seen' });
+  assert.deepEqual(loadKanjiMarks(storage, second, allowed), { 二: 'review' });
+  assert.equal(storage.getItem(keys.legacy), old);
+});
+
+test('Korean meaning and sound are searchable without changing Japanese readings', () => {
+  const glossary = { 水: { hun: '물', eum: '수' }, 守: { hun: '지킬', eum: '수' } };
+  assert.equal(koreanGloss('水', glossary), '물 수');
+  assert.equal(koreanGloss('火', glossary), '');
+  assert.deepEqual(filterKanji(chars, readings, {}, 'all', '물 수', glossary), ['水']);
+  assert.equal(filterKanji(chars, readings, {}, 'all', 'みず', glossary)[0], '水');
 });

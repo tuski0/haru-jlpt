@@ -37,7 +37,7 @@ move('恩券承舌銭退敵俵預', 5, 6)
 
 # Haru's starter themes: numbers, then day/week and everyday surroundings.
 starter = '一二三四五六七八九十日月火水木金土年夕早雨空天山川田森林草花石竹虫犬貝玉'
-starter = ''.join(c for c in starter if c in grades[0])  
+starter = ''.join(c for c in starter if c in grades[0])
 grades[0] = [*starter, *(char for char in grades[0] if char not in starter)]
 official = set(json.loads((root / 'lib/joyo-characters.json').read_text(encoding='utf-8')))
 flat = [c for group in grades for c in group]

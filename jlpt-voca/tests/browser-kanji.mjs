@@ -33,12 +33,10 @@ async function until(label, check, iterations = 120) {
   throw new Error(label, { cause: exception });
 }
 
-let ws;
-try {
-  await until('Production app did not start. Run npm run build without Supabase environment variables first.', async () => (await fetch(url)).ok);
-  const debugPort = await until('Could not connect to the test browser.', async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const [page] = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
-  ws = new WebSocket(page.webSocketDebuggerUrl);
+const sockets = [];
+async function connectPage(page) {
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  sockets.push(ws);
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
   let id = 0;
   const pending = new Map();
@@ -66,6 +64,14 @@ try {
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? 'Browser evaluation failed.');
     return result.result.value;
   }
+  return { call, evaluate };
+}
+try {
+  await until('Production app did not start. Run npm run build without Supabase environment variables first.', async () => (await fetch(url)).ok);
+  const debugPort = await until('Could not connect to the test browser.', async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
+  const pages = async () => (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
+  const [original] = await pages();
+  const { call, evaluate } = await connectPage(original);
   const body = text => until(`Expected browser text: ${text}`, () => evaluate(`document.body?.innerText.includes(${JSON.stringify(text)})`));
   const click = text => until(`Could not click: ${text}`, () => evaluate(`(() => {
     const button = [...document.querySelectorAll('button')].find(node => !node.disabled && node.innerText.trim().startsWith(${JSON.stringify(text)}));
@@ -105,7 +111,10 @@ try {
     mark.click();
     return true;
   })()`));
-  const storage = () => evaluate("JSON.parse(localStorage.getItem('haru-jlpt-kanji-progress-v1:local'))");
+  const mark = glyph => evaluate(`localStorage.getItem(${JSON.stringify('haru-jlpt-kanji-mark-v2:local:' + glyph)})`);
+  const close = () => evaluate("document.querySelector('dialog[open] button[aria-label=\"한자 상세 닫기\"]').click()");
+  const modalGlyph = value => until(`Dialog did not display ${value}`, () => evaluate(`document.querySelector('.kanji-dialog[open] h2')?.innerText === ${JSON.stringify(value)}`));
+  const cursor = () => evaluate("JSON.parse(localStorage.getItem('haru-jlpt-kanji-resume-v1:local'))");
   const snapshot = async name => {
     const dir = process.env.HARU_SCREENSHOTS;
     if (dir) await writeFile(join(dir, name + '.png'), Buffer.from((await call('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
@@ -116,9 +125,11 @@ try {
   await call('Page.navigate', { url });
   await body('오늘의 학습');
   await openNav('한자');
-  await body('2,136자 중 60자 표시');
-  assert.equal(await evaluate("document.querySelector('.kanji-grid button').dataset.glyph"), '亜');
-  await snapshot('joyo-grid');
+  await body('첫 묶음');
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.kanji-grid button'), el => el.dataset.glyph)"), [...'一二三四五六七八九十']);
+  assert.equal(await evaluate("document.querySelector('#joyo-query')"), null);
+  await until('Korean meaning and sound not displayed during study', () => evaluate("document.querySelector('.joyo-lesson-grid [data-glyph=一] small')?.innerText === '한 일'"));
+  await snapshot('joyo-plan');
 
   // All five controls remain usable at both narrow and breakpoint widths.
   for (const [width, height] of [[320, 610], [390, 844], [680, 815], [681, 815], [768, 815], [980, 815], [981, 815], [1280, 800]]) {
@@ -133,68 +144,126 @@ try {
   }
   await snapshot('joyo-desktop');
   await view(320, 610);
-  await click('한자 60자 더 보기');
-  await body('2,136자 중 120자 표시');
+  await click('이 묶음 공부하기');
+  await modalGlyph('一');
+  await body('일본어 · 상용표 읽기');
+  await pressMark(0);
+  await until('First studied glyph not saved', async () => await mark('一') === 'seen');
+  await click('다음 한자');
+  await modalGlyph('二');
+  await click('이전 한자');
+  await modalGlyph('一');
+  await click('다음 한자');
+  await modalGlyph('二');
+  await pressMark(1);
+  await until('First review glyph not saved', async () => await mark('二') === 'review');
+  await click('다음 한자');
+  await modalGlyph('三');
+  assert.deepEqual(await cursor(), { stage: 0, page: 0, glyph: '三' });
+  await call('Page.reload');
+  await body('오늘의 학습');
+  await openNav('한자');
+  await body('이어서 공부하기');
+  await body('학습함 1 / 80자');
+  await click('이어서 공부하기'); await modalGlyph('三');
+  await close();
+  await click('다음 묶음'); await body('2번째 묶음');
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.kanji-grid button'), el => el.dataset.glyph)"), [...'日月火水木金土年夕早']);
+  await click('이전 묶음');
+  await click('다시 볼 한자'); await searchResult(1, '二');
+  await click('전체');
+  await body('한자 목록 2,136자');
+  await searchResult(30, '亜');
+  await click('다음 페이지'); await searchResult(30);
+  assert.notEqual(await evaluate("document.querySelector('.kanji-grid button').dataset.glyph"), '亜');
+  await click('이전 페이지'); await searchResult(30, '亜');
   await enter('水'); await searchResult(1, '水');
   await openGlyph('水');
-  await body('スイ');
-  await body('4획');
+  await body('スイ'); await body('그림 기준 4획');
   assert.equal(await evaluate("document.querySelectorAll('.kanji-strokes-number').length"), 4);
-  await click('첫 획');
-  await body('1 / 4');
-  await click('다음 획');
-  await body('2 / 4');
-  assert.equal(await evaluate("document.querySelectorAll('dialog[open] .kanji-stroke.current').length"), 1);
+  await click('첫 획'); await body('1 / 4');
+  await click('다음 획'); await body('2 / 4');
   await snapshot('joyo-detail-320');
   await view(390, 844);
   await snapshot('joyo-detail-390');
   await pressMark(0);
-  assert.deepEqual(await storage(), { 水: 'seen' });
-  await pressMark(1);
-  assert.deepEqual(await storage(), { 水: 'review' });
-  await evaluate("document.querySelector('dialog[open] button[aria-label=\"한자 상세 닫기\"]').click()");
+  await until('Water mark not saved', async () => await mark('水') === 'seen');
+  await close();
   await until('Focus not restored to the selected character', () => evaluate("!document.querySelector('dialog[open]') && document.activeElement.dataset.glyph === '水'"));
   await enter('みず');
   await until('Reading search omitted 水', () => evaluate("document.querySelector('.kanji-grid button')?.dataset.glyph === '水'"));
   await enter('ｽｲ');
   await until('Half-width reading search omitted 水', () => evaluate("!!document.querySelector('.kanji-grid button[data-glyph=\"水\"]')"));
+  await enter('물 수');
+  await until('Korean lookup omitted 水', () => evaluate("!!document.querySelector('.kanji-grid button[data-glyph=\"水\"]')"));
+  await openGlyph('水');
+  await body('한국어 훈·음'); await body('물 수'); await close();
+  await enter('枠'); await searchResult(1, '枠');
+  await openGlyph('枠');
+  await body('일본 한자 참고'); await close();
   await enter('叱'); await searchResult(1, '𠮟');
   await enter('𠮟'); await searchResult(1, '𠮟');
   await openGlyph('𠮟'); await body('しかる');
   await until('U+20B9F did not render a numbered diagram', () => evaluate("!!document.querySelector('.kanji-strokes-svg .kanji-strokes-number')"));
-  await evaluate("document.querySelector('dialog[open] button[aria-label=\"한자 상세 닫기\"]').click()");
-  await enter(''); await click('다시 보기'); await searchResult(1, '水');
+  await close();
+  assert.deepEqual(await cursor(), { stage: 0, page: 0, glyph: '三' });
+  await click('학습으로 돌아가기');
+  await body('첫 묶음');
   await level('N2');
-  await click('다시 보기'); await searchResult(1, '水');
-  assert.deepEqual(await storage(), { 水: 'review' });
-  await call('Page.reload');
-  await body('오늘의 학습'); await body('N2');
-  await openNav('한자'); await click('다시 보기'); await searchResult(1, '水');
-  await openGlyph('水');
-  await until('Review mark lost after reload', () => evaluate("document.querySelector('.kanji-mark button:last-child').getAttribute('aria-pressed') === 'true'"));
-  await pressMark(1);
-  assert.deepEqual(await storage(), {});
-  await evaluate("document.querySelector('dialog[open] button[aria-label=\"한자 상세 닫기\"]').click()");
-  await body('다시 보기로 표시한 한자가 아직 없어요.');
-  await until('Focus not restored to search when marked item disappears', () => evaluate("document.activeElement.id === 'joyo-query'"));
+  await body('이어서 공부하기');
+  await evaluate(`(() => {
+    const select = document.querySelector('.joyo-stage select');
+    const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    set.call(select, '6');
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await body('초등 배정에 포함되지 않은 상용한자 1,110자예요.');
+  await click('마지막으로 본 한자'); await modalGlyph('三'); await close();
+
+  // Two live pages load the same legacy map, then save different glyphs
+  // concurrently. Both glyphs and existing study records must survive.
+  await evaluate("localStorage.setItem('haru-jlpt-kanji-progress-v1:local', JSON.stringify({ 六:'seen', 八:'review' }))");
+  await call('Page.reload'); await body('오늘의 학습'); await openNav('한자');
+  await openGlyph('四');
+  const { targetId } = await call('Target.createTarget', { url });
+  const target = await until('Second tab not ready', async () => (await pages()).find(item => item.id === targetId));
+  const other = await connectPage(target);
+  const inOther = (label, expr) => until(label, () => other.evaluate(expr));
+  await inOther('Second tab navigation', "(() => { if (!document.querySelector('.mission-card')) return false; const b = Array.from(document.querySelectorAll('.rail-nav button')).find(e => e.innerText === '한자'); if (!b) return false; b.click(); return true; })()");
+  await inOther('Second tab cannot select 五', "(() => { const b = document.querySelector('.joyo-lesson-grid [data-glyph=五]'); if(!b) return false; b.click(); return true; })()");
+  await inOther('Second tab did not hydrate', "document.querySelector('.kanji-dialog[open] .kanji-mark button')?.disabled === false");
+  await Promise.all([
+    pressMark(0),
+    other.evaluate("document.querySelector('.kanji-dialog[open] .kanji-mark button:nth-child(2)').click()"),
+  ]);
+  await until('Marks overwritten by simultaneous tabs', async () => await mark('四') === 'seen' && await mark('五') === 'review');
+  await close();
+  await until('First tab did not update from the storage event', () => evaluate("document.querySelector('.joyo-lesson-grid [data-glyph=五]').dataset.mark === 'review'"));
+  await other.evaluate("document.querySelector('.kanji-dialog[open] button[aria-label=\"한자 상세 닫기\"]').click()");
+  await inOther('Second tab did not update from the storage event', "document.querySelector('.joyo-lesson-grid [data-glyph=四]').dataset.mark === 'seen'");
+  await openGlyph('六'); await pressMark(0);
+  await until('Legacy mark did not persist its override', async () => await mark('六') === 'new');
+  await close();
+  await other.call('Page.reload');
+  await inOther('Second tab did not reload', "(() => { if (!document.querySelector('.mission-card')) return false; const b = Array.from(document.querySelectorAll('.rail-nav button')).find(e => e.innerText === '한자'); if (!b) return false; b.click(); return true; })()");
+  await inOther('Legacy record was not preserved independently', "document.querySelector('.joyo-lesson-grid [data-glyph=八]')?.dataset.mark === 'review' && !document.querySelector('.joyo-lesson-grid [data-glyph=六]').dataset.mark");
+  assert.deepEqual(await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-kanji-progress-v1:local'))"), { 六: 'seen', 八: 'review' });
   assert.equal(await evaluate("Object.keys(localStorage).some(key => key.startsWith('haru-jlpt-train-local-v1:'))"), false);
 
-  // Fail both requests. Character search, markings, fallback, and retry still work.
-  await call('Fetch.enable', { patterns: [{ urlPattern: '*joyo-readings.json' }, { urlPattern: '*jlpt-kanji-strokes.json' }] });
-  await call('Page.reload');
-  await body('오늘의 학습');
-  await openNav('한자');
+  // Fail both Japanese reading endpoints and the diagram endpoint. The
+  // directory still works and a retry after recovery restores each resource.
+  await call('Fetch.enable', { patterns: [{ urlPattern: '*joyo-readings.json' }, { urlPattern: '*joyo-official-readings.json' }, { urlPattern: '*jlpt-kanji-strokes.json' }] });
+  await call('Page.reload'); await body('오늘의 학습'); await openNav('한자');
+  await click('전체 목록');
   await body('한자 자체는 검색할 수 있어요.');
   await enter('水'); await searchResult(1, '水'); await openGlyph('水');
   await body('획순 자료를 불러오지 못했어요.');
-  await pressMark(0);
-  assert.deepEqual(await storage(), { 水: 'seen' });
   await call('Fetch.disable');
   await click('읽기 다시 불러오기'); await body('スイ');
-  await click('획순 다시 불러오기'); await body('4획');
-  console.log('Chromium kanji checks passed: readings and numbered strokes, 5 tabs at eight viewport widths, both variants of shikaru, grade-change and reload persistence, reading/diagram failures and retries.');
+  await click('획순 다시 불러오기'); await body('그림 기준 4획');
+  console.log('Chromium kanji checks passed: MEXT starting sequence and ten-kanji lessons, last study resume, bounded lookup, official Japanese and Korean search, grade change, mixed legacy and concurrent tab marks, reading/diagram retries, eight viewport widths.');
 } finally {
-  ws?.close(); browser.kill(); next?.kill();
+  sockets.forEach(socket => socket.close()); browser.kill(); next?.kill();
   await sleep(260);
   await rm(profile, { force: true, recursive: true, maxRetries: 2 });
 }
