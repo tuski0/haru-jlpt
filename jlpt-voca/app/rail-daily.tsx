@@ -35,8 +35,8 @@ function StreakWeek({ days, today }: { days: readonly string[]; today: string })
   const completed = new Set(days);
   const week = Array.from({ length: 7 }, (_, index) => offset(today, index - 6));
   return <section className={styles.weekBlock} aria-labelledby="streak-week-title">
-    <div className={styles.weekCaption}><h2 id="streak-week-title">최근 7일</h2><b>{week.filter(day => completed.has(day)).length}일 학습</b></div>
-    <ol className={styles.week} aria-label="최근 7일 학습 기록">
+    <div className={styles.weekCaption}><h2 id="streak-week-title">최근 7일</h2><span>{week.filter(day => completed.has(day)).length}일 학습</span></div>
+    <ol className={styles.week} aria-label="최근 7일 학습 기록" role="list">
       {week.map(day => {
         const date = new Date(day + 'T00:00:00Z');
         const done = completed.has(day);

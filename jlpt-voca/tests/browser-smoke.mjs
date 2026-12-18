@@ -173,21 +173,43 @@ try {
     }
     await changeViewport(390, 844);
   }
-  async function verifyWeekDimensions(todayComplete) {
-    for (const [width, height, markMin, labelMin, checkMin] of [[320, 640, 33, 14, 19], [390, 844, 38, 14, 22], [1280, 800, 44, 16, 25]]) {
+  async function verifyWeekHierarchy(todayComplete) {
+    for (const [width, height] of [[320, 640], [390, 844], [1280, 800]]) {
       await changeViewport(width, height);
-      await until(`Weekly timetable is too small or clipped at ${width}×${height}`, () => evaluate(`(() => {
+      await until(`Weekly timetable lost its clear hierarchy at ${width}×${height}`, () => evaluate(`(() => {
         const week = document.querySelector(${JSON.stringify(weekSelector)});
-        const card = week?.closest('section').getBoundingClientRect();
+        const panel = week?.closest('section');
+        const bounds = panel?.getBoundingClientRect();
         const mission = document.querySelector('.mission-card')?.getBoundingClientRect();
-        const today = week?.querySelector('[aria-current=date]');
-        const marker = today?.lastElementChild;
-        const check = marker?.querySelector('svg');
-        if (innerWidth !== ${width} || !card || !mission || !marker) return false;
-        return card.width >= mission.width * .98 && card.left >= 0 && card.right <= innerWidth &&
-          parseFloat(getComputedStyle(today.firstElementChild).fontSize) >= ${labelMin} &&
-          marker.getBoundingClientRect().width >= ${markMin} &&
-          (${todayComplete} ? (check?.getBoundingClientRect().width || 0) >= ${checkMin} : !check);
+        const cells = [...(week?.children ?? [])];
+        const today = cells.find(cell => cell.getAttribute('aria-current') === 'date');
+        const off = cells.find(cell => cell !== today && cell.dataset.completed === 'false');
+        const check = today?.lastElementChild.querySelector('svg');
+        if (innerWidth !== ${width} || !bounds || !mission || !today || !off || cells.length !== 7) return false;
+        const header = getComputedStyle(panel.querySelector('h2'));
+        const label = getComputedStyle(off.firstElementChild);
+        const date = getComputedStyle(off.lastElementChild);
+        const todayMark = getComputedStyle(today.lastElementChild);
+        const empty = 'rgba(0, 0, 0, 0)';
+        const lum = color => color.match(/[0-9.]+/g).slice(0, 3).map(v => +v / 255)
+          .map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+          .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+        const contrast = (foreground, background) => {
+          const [dark, light] = [lum(foreground), lum(background)].sort((a, b) => a - b);
+          return (light + .05) / (dark + .05);
+        };
+        const surface = getComputedStyle(panel).backgroundColor;
+        const widths = cells.map(cell => cell.getBoundingClientRect().width);
+        return bounds.width >= mission.width * .98 && bounds.left === mission.left && bounds.right <= innerWidth &&
+          Math.max(...widths) - Math.min(...widths) <= 1 &&
+          parseFloat(label.fontSize) >= 12 && parseFloat(date.fontSize) >= 14 && parseFloat(date.fontSize) <= 15 &&
+          Number(header.fontWeight) >= Number(date.fontWeight) + 120 &&
+          date.backgroundColor === empty && date.borderTopWidth === '0px' &&
+          getComputedStyle(off, '::after').content === 'none' &&
+          todayMark.backgroundColor !== empty && todayMark.outlineStyle === 'none' &&
+          contrast(label.color, surface) >= 4.5 && contrast(date.color, surface) >= 4.5 &&
+          contrast(todayMark.color, todayMark.backgroundColor) >= 4.5 &&
+          (${todayComplete} ? (check?.getBoundingClientRect().width || 0) >= 16 : !check);
       })()`));
     }
     await changeViewport(390, 844);
@@ -237,7 +259,7 @@ try {
   await click('목표 급수');
   await body('0일 연속 학습');
   await assertWeek(0, false);
-  await verifyWeekDimensions(false);
+  await verifyWeekHierarchy(false);
   await enterTest();
   await body('오늘의 학습을 마치면');
   await verifyResponsiveAction('.test-setup > .app-primary');
@@ -687,7 +709,7 @@ try {
   await click('학습');
   await body('1일 연속 학습');
   await assertWeek(1, true);
-  await verifyWeekDimensions(true);
+  await verifyWeekHierarchy(true);
   // A previous test's dismissible toast is not part of the normal daily layout.
   await evaluate("document.querySelector('.message[role=status] button')?.click()");
   await changeViewport(320, 640);
