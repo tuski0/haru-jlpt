@@ -181,9 +181,17 @@ try {
   assert.equal(await evaluate("document.querySelector('button[form=rail-quiz-form]').disabled"), true);
   await typeText('rail-answer', '');
   await click('가타카나');
+  assert.equal(await evaluate("document.querySelectorAll('.flick-keys > button').length"), 12);
   await tapKana('ア');
   await readValue('ア');
-  await tapKana('オ');
+  const flickStart = await evaluate(`(() => {
+    const rect = document.querySelector('[data-kana="ア"]').getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  })()`);
+  await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [flickStart] });
+  await call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...flickStart, y: flickStart.y + 26 }] });
+  await until('Flick direction preview missing', () => evaluate("document.querySelector('.flick-down[data-chosen=true]')?.innerText === 'オ'"));
+  await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await readValue('アオ');
   await click('모르겠어요');
   await body('정답을 확인해 보세요.');

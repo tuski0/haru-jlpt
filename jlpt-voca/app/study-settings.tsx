@@ -49,7 +49,7 @@ export function SettingsButton({ busy, local }: { busy: boolean; local: boolean 
         </div>
         <h3>일본어 입력</h3>
         <label className="settings-option">
-          <span><b>앱 일본어 키보드</b><small>읽기 답안 아래에 가나 키보드를 바로 표시해요.</small></span>
+          <span><b>앱 일본어 키보드</b><small>읽기 답안 아래에 3×4 플릭 키보드를 표시해요. 문자를 누르거나 네 방향으로 밀어 입력해요.</small></span>
           <input type="checkbox" role="switch" checked={prefs.appKana} onChange={event => change('appKana', event.target.checked)} />
         </label>
         <label className="settings-option">

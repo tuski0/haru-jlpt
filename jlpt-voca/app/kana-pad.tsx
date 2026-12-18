@@ -1,41 +1,76 @@
-import { useState } from 'react';
-import { toKatakana, type KanaEdit, type KanaScript } from '../lib/japanese';
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { flickDirection, flickDirections, flickGlyph, type FlickDirection, type FlickKey } from '../lib/flick';
+import type { KanaEdit, KanaScript } from '../lib/japanese';
 
-const pages = [
-  { label: 'あ–の', groups: ['あいうえお', 'かきくけこ', 'さしすせそ', 'たちつてと', 'なにぬねの'] },
-  { label: 'は–ん', groups: ['はひふへほ', 'まみむめも', 'や　ゆ　よ', 'らりるれろ', 'わ　を　ん'] },
-];
-
-const tools: Array<{ operation: KanaEdit; display: string; label: string }> = [
-  { operation: { type: 'voice' }, display: '゛', label: '탁음 붙이기 또는 떼기' },
-  { operation: { type: 'semiVoice' }, display: '゜', label: '반탁음 붙이기 또는 떼기' },
-  { operation: { type: 'small' }, display: '小', label: '작은 가나로 바꾸기 또는 되돌리기' },
-  { operation: { type: 'insert', text: 'ー' }, display: 'ー', label: '장음 기호' },
-  { operation: { type: 'backspace' }, display: '⌫', label: '한 글자 지우기' },
-];
+type Gesture = { key: FlickKey; pointer: number; x: number; y: number };
+const layout = ['あ', 'か', 'さ', 'た', 'な', 'は', 'ま', 'や', 'ら', 'voice', 'わ', 'delete'] as const;
+const arrows: Record<string, FlickDirection | undefined> = {
+  ArrowLeft: 'left', ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down',
+};
 
 export default function KanaPad({ onKey, disabled }: { onKey: (key: KanaEdit) => void; disabled: boolean }) {
   const [script, setScript] = useState<KanaScript>('hiragana');
-  const [page, setPage] = useState(0);
-  const show = (value: string) => script === 'hiragana' ? value : toKatakana(value);
-  return <div className="kana-pad" aria-label="앱 가나 키보드">
+  const [active, setActive] = useState<{ key: FlickKey; direction: FlickDirection }>();
+  const gesture = useRef<Gesture>(undefined);
+  const output = (key: FlickKey, direction: FlickDirection) => {
+    const text = flickGlyph(key, direction, script);
+    if (text && !disabled) onKey({ type: 'insert', text });
+  };
+  function start(event: PointerEvent<HTMLButtonElement>, key: FlickKey) {
+    if (disabled || gesture.current || event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    gesture.current = { key, pointer: event.pointerId, x: event.clientX, y: event.clientY };
+    setActive({ key, direction: 'tap' });
+  }
+  function move(event: PointerEvent<HTMLButtonElement>) {
+    const from = gesture.current;
+    if (from?.pointer !== event.pointerId) return;
+    const direction = flickDirection(event.clientX - from.x, event.clientY - from.y);
+    setActive(prev => prev?.direction === direction ? prev : { key: from.key, direction });
+  }
+  function release(event: PointerEvent<HTMLButtonElement>, insert: boolean) {
+    const from = gesture.current;
+    if (from?.pointer !== event.pointerId) return;
+    gesture.current = undefined;
+    setActive(undefined);
+    if (insert) output(from.key, flickDirection(event.clientX - from.x, event.clientY - from.y));
+  }
+  function keyboard(event: KeyboardEvent<HTMLButtonElement>, key: FlickKey) {
+    const direction = arrows[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    output(key, direction);
+  }
+  return <div className="kana-pad flick-pad" aria-label="앱 3×4 플릭 키보드">
     <div className="kana-pad-settings">
       <div className="kana-segment" aria-label="문자 종류" role="group">
         <button type="button" aria-pressed={script === 'hiragana'} disabled={disabled} onClick={() => setScript('hiragana')}>히라가나</button>
         <button type="button" aria-pressed={script === 'katakana'} disabled={disabled} onClick={() => setScript('katakana')}>가타카나</button>
       </div>
-      <div className="kana-segment kana-page" aria-label="가나 줄 선택" role="group">
-        {pages.map(({ label }, index) => <button key={label} lang="ja" type="button" aria-pressed={page === index}
-          disabled={disabled} onClick={() => setPage(index)}>{show(label)}</button>)}
+      <div className="kana-segment" aria-label="가나 편집" role="group">
+        <button type="button" disabled={disabled} aria-label="작은 가나로 바꾸기 또는 되돌리기" onClick={() => onKey({ type: 'small' })}>小</button>
+        <button type="button" disabled={disabled} aria-label="반탁음 붙이기 또는 떼기" onClick={() => onKey({ type: 'semiVoice' })}>゜</button>
       </div>
     </div>
-    <div className="kana-keys" aria-label="가나 글자" role="group" lang="ja">
-      {pages[page].groups.flatMap((group, row) => Array.from(group, (base, column) => base === '　'
-        ? <span key={`${row}-${column}`} aria-hidden="true" />
-        : <button key={base} data-kana={show(base)} disabled={disabled} type="button" onClick={() => onKey({ type: 'insert', text: show(base) })}>{show(base)}</button>))}
+    <div className="kana-keys flick-keys" aria-label="12개 키" role="group" lang="ja">
+      {layout.map(key => key === 'voice' || key === 'delete' ? <button key={key} type="button" disabled={disabled}
+        aria-label={key === 'voice' ? '탁음 붙이기 또는 떼기' : '한 글자 지우기'}
+        onClick={() => onKey({ type: key === 'voice' ? 'voice' : 'backspace' })}>{key === 'voice' ? '゛' : '⌫'}</button> :
+        <button key={key} type="button" disabled={disabled} data-kana={flickGlyph(key, 'tap', script)}
+          aria-label={flickDirections.map(direction => flickGlyph(key, direction, script)).filter(Boolean).join('、')}
+          aria-describedby="flick-guide"
+          onPointerDown={event => start(event, key)} onPointerMove={move}
+          onPointerUp={event => release(event, true)} onPointerCancel={event => release(event, false)}
+          onLostPointerCapture={event => release(event, false)}
+          onKeyDown={event => keyboard(event, key)} onClick={event => { if (event.detail === 0) output(key, 'tap'); }}>
+          {flickGlyph(key, 'tap', script)}
+          {active?.key === key && <span className="flick-directions" aria-hidden="true">
+            {flickDirections.map(direction => <span key={direction} className={`flick-${direction}`}
+              data-chosen={direction === active.direction}>{flickGlyph(key, direction, script)}</span>)}
+          </span>}
+        </button>)}
     </div>
-    <div className="kana-edit-tools" role="group" aria-label="가나 편집">
-      {tools.map(({ operation, display, label }) => <button key={label} aria-label={label} disabled={disabled} type="button" onClick={() => onKey(operation)}>{display}</button>)}
-    </div>
+    <span id="flick-guide" className="visually-hidden">짧게 누르거나 위·아래·왼쪽·오른쪽으로 미세요. 키보드에서는 방향키도 쓸 수 있어요.</span>
   </div>;
 }

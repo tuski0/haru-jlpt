@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { editKana, gradeJapanese, isAnswerMode, previewReading, toHiragana, toKatakana } from '../lib/japanese.ts';
+import { flickDirection, flickGlyph } from '../lib/flick.ts';
 import { buildSpellingIndex, lookupSpellings } from '../lib/spelling-candidates.ts';
 import type { Word } from '../lib/vocabulary.ts';
 
@@ -86,4 +87,14 @@ test('kana candidates are dictionary-wide, exact and independent from the target
   assert.equal(gradeJapanese(target, '合う', 'spelling').correct, false);
   assert.equal(gradeJapanese(target, '会う', 'spelling').correct, true);
   assert.equal(gradeJapanese(target, 'au', 'spelling').correct, false);
+});
+
+test('3×4 kana flick uses tap and four vowels, ignores empty directions, and supports katakana', () => {
+  const shifts = [[0, 0], [-20, 3], [2, -21], [30, 2], [1, 22]] as const;
+  assert.equal(shifts.map(([x, y]) => flickGlyph('あ', flickDirection(x, y), 'hiragana')).join(''), 'あいうえお');
+  assert.equal(shifts.map(([x, y]) => flickGlyph('か', flickDirection(x, y), 'katakana')).join(''), 'カキクケコ');
+  assert.equal(flickGlyph('や', 'left', 'hiragana'), '');
+  assert.equal(flickGlyph('や', 'up', 'hiragana'), 'ゆ');
+  assert.equal(flickGlyph('わ', 'up', 'hiragana'), 'ん');
+  assert.equal(flickDirection(6, 5), 'tap');
 });
