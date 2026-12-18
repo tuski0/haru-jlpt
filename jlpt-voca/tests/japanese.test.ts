@@ -120,3 +120,17 @@ test('word issue includes only public card data, not study activity', () => {
   assert.equal(url.searchParams.get('title'), '[단어 오류] 会う');
   assert.equal(url.searchParams.size, 2);
 });
+
+test('every reviewed okurigana variant is accepted in strict grading and findable as a kana candidate', () => {
+  const variants: { id: string; r: string; alsoAccept: string[] }[] = JSON.parse(readFileSync(new URL('../scripts/vocabulary-review-spellings.json', import.meta.url),'utf8'));
+  const index = buildSpellingIndex(words);
+  assert.equal(variants.length, 37);
+  assert.equal(variants.reduce((sum, item) => sum + item.alsoAccept.length, 0), 44);
+  for (const variant of variants) {
+    const w = words.find(word => word.id === variant.id)!;
+    for (const form of variant.alsoAccept) {
+      assert.equal(gradeJapanese(w, form, 'spelling').correct, true, form);
+      assert.ok(w.readings?.some(reading => lookupSpellings(index, reading).includes(form)), form);
+    }
+  }
+});

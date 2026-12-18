@@ -43,3 +43,13 @@ test('ambiguous meanings require a distinguishing hint', () => {
   assert.equal(questionHint(one,[one,two]).eligible,false);
   assert.equal(questionHint(one,[one]).eligible,true);
 });
+
+test('incomplete grammar patterns remain cards and symbols use reading-only answers', () => {
+  const grammar = words.find(word => word.id === '7feca1b5c5b03a77')!;
+  const symbol = words.find(word => word.id === 'cfb2b7f04921d8c1')!;
+  assert.equal(grammar.typingDisabled, true);
+  assert.deepEqual(questionHint(grammar, [grammar]), { hint: '', eligible: false });
+  assert.equal(symbol.readingOnly, true);
+  assert.equal(isCorrectAnswer('×', symbol), false);
+  assert.equal(questionHint(symbol, [symbol]).eligible, true);
+});

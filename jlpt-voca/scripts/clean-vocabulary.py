@@ -92,6 +92,8 @@ FUNCTIONS = {6933:'てしまう',7189:'によると',7333:'について'}
 RETIRED = [3345]
 DEFERRED = [7414]   # change queue priority, not the source order or grade
 READING_ONLY = [4141,6897]  # × (ばつ), いくら〜ても (infix slot)
+TYPING_DISABLED = ['7feca1b5c5b03a77']  # Requires a grammatical slot, not いくらても as a contiguous answer.
+
 
 # Follow-up review of the first 30 daily cards in N5 and N4 only.
 BEGINNER = {
@@ -197,6 +199,14 @@ def build(source,output):
     removed=set(aliases)|set(mapping['retired'])
     archive=[w for w in baseline if w['id'] in removed]
     clean=[]
+    review_file = Path(__file__).with_name('vocabulary-review-patches.json')
+    audit = json.loads(review_file.read_text(encoding='utf8')) if review_file.exists() else []
+    audit_by_id = {item['id']: item for item in audit}
+    require(len(audit_by_id)==len(audit), 'repeated audit card ID')
+    reviewed_forms_file = Path(__file__).with_name('vocabulary-review-spellings.json')
+    reviewed_forms = json.loads(reviewed_forms_file.read_text(encoding='utf8')) if reviewed_forms_file.exists() else []
+    reviewed_forms_by_id = {item['id']: item for item in reviewed_forms}
+    require(len(reviewed_forms)==len(reviewed_forms_by_id), 'repeated spelling audit card ID')
     for i,w in by_row.items():
         if w['id'] in removed:
             continue
@@ -231,8 +241,27 @@ def build(source,output):
                 w['answers']=unique(w['answers']+[gloss])
             w['note']=note
             categories.append('beginnerReview')
+        item = audit_by_id.get(w['id'])
+        if item is not None:
+            require(w['w']==item['w'] and w['r']==item['r'] and w['ko']==item['oldKo'], ('audit drift', w['id']))
+            if item.get('newKo'):
+                w['ko']=item['newKo']
+                w['answers']=unique(w['answers']+[w['ko']])
+            if item.get('newNote'):
+                w['note']=item['newNote']
+            categories.append('fullReview')
+        forms = reviewed_forms_by_id.get(w['id'])
+        if forms is not None:
+            require(w['w']==forms['w'] and w['r']==forms['r'], ('spelling audit drift',w['id']))
+            w['spellings']=unique([w['w'], *w.get('spellings',[]), *forms['alsoAccept']])
+            categories.append('reviewedSpellings')
         if i in READING_ONLY:
+            w['readingOnly']=True
             categories.append('readingOnly')
+        if w['id'] in TYPING_DISABLED:
+            w['typingDisabled']=True
+            categories.append('flashcardOnly')
+
         if i in DEFERRED:
             categories.append('deferred')
         if categories:
@@ -240,6 +269,8 @@ def build(source,output):
                 changes.setdefault(k,[]).append(w['id'])
         clean.append(w)
     check(clean)
+    require(set(audit_by_id)==set(changes.get('fullReview',[])), 'audit metadata unmatched')
+    require(set(reviewed_forms_by_id)==set(changes.get('reviewedSpellings',[])), 'spelling audit metadata unmatched')
     live = {w['id']:w for w in clean}
     require(removed.isdisjoint(live) and set(live)|removed==set(by_id), 'partial ID coverage')
     require(set(aliases.values())<=set(live) and not set(aliases)&set(mapping['retired']), 'invalid alias')

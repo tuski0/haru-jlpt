@@ -183,7 +183,7 @@ function KanjiPanel({ glyph, reading, loading, error, marks, locked, toggle, ret
       </button>)}
     </div>
     <section className="joyo-strokes" aria-label="획순">
-      <div className="section-split"><h3>획순</h3>{total > 0 && <b>{total}획</b>}</div>
+      <div className="section-split"><h3>획순</h3>{total > 0 && <b>그림 기준 {total}획</b>}</div>
       {diagram && total > 0 ? <StrokeOrder glyph={glyph} diagram={diagram} />
         : diagrams.status === 'loading' ? <p role="status">획순 불러오는 중…</p>
         : diagrams.status === 'error' ? <>

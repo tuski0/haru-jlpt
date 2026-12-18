@@ -19,3 +19,12 @@
 - 가족 호칭: [일본국제교류기금 Marugoto](https://marugoto.jpf.go.jp/assets/docs/about/elementary2_competences_contents.pdf#page=1)
 - 동음이의어: [일본 문화청 자료: 暑い·熱い·厚い](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/sisaku/enkaku/pdf/h08_big_02.pdf#page=18)
 - 의미 구분: [すっと](https://kotobank.jp/word/%E3%81%99%E3%81%A4%E3%81%A8-3212738), [しっかり](https://kotobank.jp/word/%E7%A2%BA%E3%82%8A-521135), [生きる](https://kotobank.jp/word/%E7%94%9F%E3%81%8D%E3%82%8B-431376), [沸く](https://kotobank.jp/word/%E6%B2%B8%E3%81%8F-664873), [やはり](https://kotobank.jp/word/%E7%9F%A2%E5%BC%B5-2089265), [一月](https://kotobank.jp/word/%E4%B8%80%E6%9C%88-433222)
+
+## 전 급수 학습 적합성 점검 (2026-12-18)
+
+활성 7,961개 ID와 보관 64개를 구조 검사했고, N5 717 / N4 667 / N3 2,134 / N2 1,871 / N1 2,686의 급수별 목록을 표제·읽기·뜻 수준에서 확인했습니다. 일부 카드가 여러 급수에 속합니다. 개별 사전 근거는 수정 후보를 중심으로 대조했으며, 전 항목을 사전·원어민 두 사람이 각각 검증한 것은 아닙니다.
+
+- 첫 점검 이후 187개 카드의 뜻 또는 주석을 보완했습니다. 근거 목록은 `scripts/vocabulary-review-patches.json`에 남겼습니다. `answers`는 원본 이력이고 현재 앱은 일본어 답안만 채점합니다. 사전 대조에서 제안한 한국어 채점용 교정은 검토 기록 안에 별도로 보관합니다.
+- N1 37개 카드에서 누락된 같은 단어의 표기 44개를 인정합니다. 예: 取扱 / 取り扱い, 申込 / 申し込み. 일본 문화청 [送り仮名の付け方](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/okurikana/honbun06.html)과 사전 표기를 참고했습니다. 표제·ID 및 학습 기록은 바꾸지 않았습니다.
+- ×는 읽기만 채점합니다. 빈칸 문법 표현 いくら〜ても는 카드에 남기되 새 타이핑 퀴즈에서는 출제하지 않습니다.
+- 합쳐야 할 근거와 이력 이관이 명확하지 않은 동음·이형 표현은 삭제하지 않았습니다. N3 사전 매칭 확인에는 [EDRDG JMdict](https://www.edrdg.org/jmdict/j_jmdict.html)를 사용했습니다.

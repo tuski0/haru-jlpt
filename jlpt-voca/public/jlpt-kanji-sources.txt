@@ -27,3 +27,4 @@ The complete XML is updated upstream; the SHA refers to the snapshot used here.
 KANJIDIC2, © James William Breen and the Electronic Dictionary Research and Development Group, CC BY-SA 4.0 (see above).
 
 The same KanjiVG release (CC BY-SA 3.0, see above) now covers all 2,136 Jōyō characters and the app's existing vocabulary entries, without changing the bundled reading data used by vocabulary reviews.
+Displayed stroke counts follow the number of strokes in each KanjiVG illustration. Some glyph forms use a different count in dictionaries; the app does not silently substitute these counts.
