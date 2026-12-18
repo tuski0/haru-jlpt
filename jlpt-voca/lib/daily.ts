@@ -16,6 +16,7 @@ export type DailySession = {
   reviewIndex: number;
   answers: DailyAnswer[];
   finished: boolean;
+  extra?: true;
 };
 export type DailyResult = { day: string; fresh: number; reviewed: number; correct: number; cardReviews?: number };
 export type DailyProgress = Progress & {
@@ -24,6 +25,7 @@ export type DailyProgress = Progress & {
     cards: Record<string, DailyCard>;
     session: DailySession | null;
     history: DailyResult[];
+    testLesson?: { day: string; ids: string[] };
   };
 };
 
@@ -69,7 +71,7 @@ export function beginDaily(progress: DailyProgress, words: Word[], day: string, 
   const state = progress.daily;
   const session = dailyPlan(progress, words, day, newLimit);
   if (session === state?.session || session.finished) return progress;
-  return { ...progress, daily: { cards: state?.cards ?? {}, history: state?.history ?? [], session } };
+  return { ...progress, daily: { ...state, cards: state?.cards ?? {}, history: state?.history ?? [], session } };
 }
 
 // Each optional extra round contains only still-due words, never another
@@ -79,7 +81,7 @@ export function beginExtraReview(progress: DailyProgress, words: Word[], day: st
   if (!daily?.session?.finished || daily.session.day !== day) return progress;
   const reviewIds = dueReviews(progress, words, day).slice(0, DAILY_REVIEW_LIMIT);
   if (!reviewIds.length) return progress;
-  const session = { day, newIds: [], newIndex: 0, reviewIds, reviewIndex: 0, answers: [], finished: false };
+  const session = { day, newIds: [], newIndex: 0, reviewIds, reviewIndex: 0, answers: [], finished: false, extra: true as const };
   return { ...progress, daily: { ...daily, session } };
 }
 
@@ -94,6 +96,7 @@ function finalize(progress: DailyProgress, day: string): DailyProgress {
     daily: {
       ...daily,
       session: { ...session, day, finished: true },
+      ...(!session.extra ? { testLesson: { day, ids: [...new Set([...session.newIds, ...session.reviewIds])] } } : {}),
       history: [...daily.history, {
         day,
         fresh: session.newIds.length,
@@ -173,8 +176,13 @@ export function gradeDaily(progress: DailyProgress, input: string, grade: Grade,
   }, day);
 }
 
-export function dailyStreak(progress: DailyProgress, day: string): number {
-  const completed = new Set((progress.daily?.history ?? []).map(entry => entry.day));
+export function completedStudyDays(progress: DailyProgress): string[] {
+  const history = progress.daily?.history ?? [];
+  return history.filter(entry => entry.fresh > 0 || entry.reviewed > 0 || (entry.cardReviews ?? 0) > 0).map(entry => entry.day);
+}
+
+export function streakFromDays(days: Iterable<string>, day: string): number {
+  const completed = new Set(days);
   let start = completed.has(day) ? day : offset(day, -1);
   let count = 0;
   while (completed.has(start)) {
@@ -182,4 +190,20 @@ export function dailyStreak(progress: DailyProgress, day: string): number {
     start = offset(start, -1);
   }
   return count;
+}
+
+export function dailyStreak(progress: DailyProgress, day: string): number {
+  return streakFromDays(completedStudyDays(progress), day);
+}
+
+/** Test from the completed lesson, not a newly generated plan or today's entire deck. */
+export function completedLessonTest(progress: DailyProgress, day: string, eligible: (id: string) => boolean) {
+  const daily = progress.daily;
+  const session = daily?.session;
+  const snapshot = daily?.testLesson;
+  const ids = snapshot?.day === day ? snapshot.ids
+    : session?.day === day && session.finished && !session.extra ? [...session.newIds, ...session.reviewIds] : [];
+  const unique = [...new Set(ids)];
+  const testIds = unique.filter(eligible);
+  return { ids: testIds, excluded: unique.length - testIds.length };
 }

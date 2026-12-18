@@ -9,6 +9,7 @@ import AnswerFeedback from './answer-feedback';
 import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
 import RailLandscape from './rail-landscape';
+import { StreakBadge } from './rail-profile';
 import { useStudySettings } from './study-settings';
 
 type DailyProps = {
@@ -21,6 +22,9 @@ type DailyProps = {
   mutate: (getNext: () => Promise<DailyProgress> | DailyProgress) => Promise<boolean>;
   checkAnswer: (word: Word, input: string, mode?: AnswerMode) => Promise<Grade>;
   onFocus: (open: boolean) => void;
+  studyDays: readonly string[];
+  day: string;
+  onTodayTest?: () => void;
 };
 
 const dateLabel = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
@@ -41,13 +45,12 @@ function RouteStamp({ complete = false }: { complete?: boolean }) {
   </span>;
 }
 
-export default function RailDaily({ level, words, archivedWords, progress, busy, canReview, mutate, checkAnswer, onFocus }: DailyProps) {
+export default function RailDaily({ level, words, archivedWords, progress, busy, canReview, mutate, checkAnswer, onFocus, studyDays, day, onTodayTest }: DailyProps) {
   const [open, setOpen] = useState(false);
   const [showMisses, setShowMisses] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [feedback, setFeedback] = useState<DailyAnswer>();
   const { prefs } = useStudySettings();
-  const day = localDay();
   const active = progress.daily?.session;
   const plan = dailyPlan(progress, words, day, prefs.dailySize);
   const wordsById = useMemo(() => new Map([...(archivedWords ?? []), ...words].map(word => [word.id, word])), [words, archivedWords]);
@@ -128,7 +131,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
   if (!open || !active) {
     return <section className="learn-screen">
       <div className="view-intro learn-intro">
-        <p className="view-kicker">{dateLabel.format(new Date())}</p>
+        <div className="learn-kicker-row"><p className="view-kicker">{dateLabel.format(new Date())}</p><StreakBadge days={studyDays} today={day} /></div>
         <h1>오늘의 학습</h1>
       </div>
       <section className="mission-card" aria-labelledby="mission-title">
@@ -154,6 +157,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
           <button className="app-primary mission-action" onClick={() => board()} disabled={busy}>
             {revisit ? '학습 결과 보기' : openSession ? '이어서 학습' : '학습 시작'}<RailIcon name="arrow" />
           </button>
+          {revisit && onTodayTest && <button type="button" className="app-secondary recall-more" disabled={busy} onClick={onTodayTest}>오늘 배운 단어 테스트 <RailIcon name="arrow" /></button>}
           {remaining > 0 && <button className="app-secondary recall-more" onClick={() => board(true)} disabled={busy}>
             {remaining > DAILY_REVIEW_LIMIT ? `남은 복습 ${remaining}개 중 ${DAILY_REVIEW_LIMIT}개 더 풀기` : `남은 복습 ${remaining}개 더 풀기`}
           </button>}
@@ -193,7 +197,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
         {showMisses && <ul>{misses.map(a => <li key={a.id}><b lang="ja">{a.answer}</b><span>{wordsById.get(a.id)?.ko}</span></li>)}</ul>}
       </div>}
     </div>
-    <div className="lesson-dock"><div className="lesson-actions"><button className="app-primary" onClick={leave}>학습으로 돌아가기 <RailIcon name="arrow" /></button></div></div>
+    <div className="lesson-dock"><div className="lesson-actions">{onTodayTest && <button className="app-secondary" type="button" onClick={() => { leave(); onTodayTest(); }}>오늘 배운 단어 테스트</button>}<button className="app-primary" onClick={leave}>학습으로 돌아가기 <RailIcon name="arrow" /></button></div></div>
   </section>;
 
   return <section className={[
@@ -231,7 +235,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
       </div> : <RecallActions busy={busy} onRate={advance} /> : quiz ? feedback ? <>
         <AnswerFeedback word={quiz} grade={feedback} input={feedback.input} alternate={feedbackAlt} />
         <div className="lesson-actions"><button type="button" className="app-primary" disabled={busy} onClick={() => setFeedback(undefined)}>다음 <RailIcon name="arrow" /></button></div>
-      </> : <QuizAnswerForm answer={answerInput} onGrade={() => { void grade(); }} onSkip={() => { void grade(true); }} /> : <div className="lesson-actions"><button className="app-primary" onClick={leave}>학습으로 돌아가기</button></div>}
+      </> : <QuizAnswerForm answer={answerInput} onGrade={() => { void grade(); }} onSkip={() => { void grade(true); }} /> : <div className="lesson-actions">{onTodayTest && <button className="app-secondary" type="button" onClick={() => { leave(); onTodayTest(); }}>오늘 배운 단어 테스트</button>}<button className="app-primary" onClick={leave}>학습으로 돌아가기</button></div>}
     </div>
   </section>;
 }

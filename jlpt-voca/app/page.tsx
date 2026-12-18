@@ -6,30 +6,31 @@ import data from '../jlpt-words.json';
 import archive from '../archived-words.json';
 import catalogHistory from '../catalog-history.json';
 import { catalogBatchIds, catalogDailyWords, carryCatalogAliases } from '../lib/catalog';
-import { PRACTICE_GROUP, activeQuizIds, applyGrade, classifyWord, emptyProgress, type Grade } from '../lib/progress';
+import { activeQuizIds, applyGrade, classifyWord, emptyProgress, type Grade } from '../lib/progress';
 import { questionHint, wordsForLevel, type Level, type Word } from '../lib/vocabulary';
 
 import RailDaily from './rail-daily';
 import RailKanji from './rail-kanji';
 import { RailBrand, RailIcon } from './rail-design';
 import { RailHistory, RailLibrary } from './rail-library';
-import RailTest, { PracticePreview } from './rail-test';
+import RailTest from './rail-test';
+import { RailProfile } from './rail-profile';
 import RailBatchQuiz, { type BatchFeedback } from './rail-batch-quiz';
-import type { DailyProgress } from '../lib/daily';
+import { completedLessonTest, completedStudyDays, type DailyProgress } from '../lib/daily';
 import { localDay } from '../lib/spacing';
 import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
 import { expectedAnswer, gradeJapanese, type AnswerMode } from '../lib/japanese';
 import { defaults, parsePreferences, SettingsButton, StudySettings, useStudySettings, type StudyPreferences } from './study-settings';
-import { readLocalProgress, writeLocalProgress } from '../lib/local-train';
+import { localProgressKey, readLocalProgress, writeLocalProgress } from '../lib/local-train';
 
-type Tab = 'daily' | 'test' | 'library' | 'history' | 'batch' | 'kanji';
+type Tab = 'daily' | 'test' | 'library' | 'profile' | 'history' | 'batch' | 'kanji';
 const tabs = [
   { id: 'daily', label: '학습', icon: 'home' },
   { id: 'test', label: '테스트', icon: 'quiz' },
   { id: 'library', label: '단어장', icon: 'book' },
   { id: 'kanji', label: '한자', icon: 'kanji' },
-  { id: 'history', label: '기록', icon: 'history' },
+  { id: 'profile', label: '마이페이지', icon: 'profile' },
 ] as const;
 const levels: Level[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
 const levelLabels: Record<Level, string> = { N5: '입문', N4: '기초', N3: '중급', N2: '중상급', N1: '고급' };
@@ -186,7 +187,7 @@ function StudyHome({ client, session }: { client?: SupabaseClient; session?: Ses
           <RailBrand />
           <nav className="rail-nav" aria-label="앱 메뉴">
             {tabs.map(item => <button key={item.id} type="button"
-              aria-current={(tab === item.id || tab === 'batch' && item.id === 'library') ? 'page' : undefined}
+              aria-current={(tab === item.id || tab === 'batch' && item.id === 'library' || tab === 'history' && item.id === 'profile') ? 'page' : undefined}
               disabled={busy} onClick={() => changeTab(item.id)}><RailIcon name={item.icon} /><span>{item.label}</span></button>)}
           </nav>
           <div className="rail-tools">
@@ -212,20 +213,22 @@ function StudyHome({ client, session }: { client?: SupabaseClient; session?: Ses
         {prefError && !lessonFocus && <p className="message error" role="alert">설정을 브라우저에 저장하지 못했어요.</p>}
         {tab === 'batch' && !lessonFocus && <div className="view-intro batch-intro"><button className="app-text-btn" onClick={() => changeTab('library')}>← 단어장</button><h1>30개 묶음</h1></div>}
         {tab === 'kanji' && <RailKanji account={session?.user.id} />}
-        <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} onTest={() => changeTab('test')} />
+        <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} onTest={() => changeTab('test')} onHistory={() => changeTab('history')} onProfile={() => changeTab('profile')} />
         {tab === 'library' && <footer className="rail-footer"><p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p></footer>}
       </main>
     </StudySettings.Provider>
   );
 }
 
-function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, onTest }: {
+function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, onTest, onHistory, onProfile }: {
   client?: SupabaseClient;
   session?: Session;
   tab: Tab;
   onFocus: (active: boolean) => void;
   onBatch: () => void;
   onTest: () => void;
+  onHistory: () => void;
+  onProfile: () => void;
   level: Level;
   onBusyChange: (busy: boolean) => void;
 }) {
@@ -235,6 +238,9 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [day, setDay] = useState(localDay);
+  const [historyChange, setHistoryChange] = useState(0);
+  const [otherRemoteDays, setOtherRemoteDays] = useState<string[]>([]);
   const [revealed, setRevealed] = useState(false);
   const [batchPaused, setBatchPaused] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
@@ -265,6 +271,45 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
       });
     return () => { active = false; };
   }, [client, userId, level, loadKey]);
+
+  useEffect(() => {
+    const updateDay = () => setDay(localDay());
+    const storage = (event: StorageEvent) => {
+      if (event.key === null || event.key.startsWith(localProgressKey + ':')) setHistoryChange(value => value + 1);
+    };
+    window.addEventListener('focus', updateDay);
+    window.addEventListener('storage', storage);
+    document.addEventListener('visibilitychange', updateDay);
+    const timer = window.setInterval(updateDay, 30_000);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', updateDay);
+      window.removeEventListener('storage', storage);
+      document.removeEventListener('visibilitychange', updateDay);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!client || !userId) return;
+    let active = true;
+    client.from('study_progress').select('state').eq('user_id', userId).neq('level', level)
+      .then(({ data, error }) => {
+        if (active && !error) setOtherRemoteDays((data ?? []).flatMap(row => completedStudyDays(row.state)));
+      });
+    return () => { active = false; };
+  }, [client, userId, level, loadKey]);
+
+  const studyDays = useMemo(() => {
+    const dates = [...(record ? completedStudyDays(record.state) : [])];
+    if (client && userId) dates.push(...otherRemoteDays);
+    else if (record) for (const other of levels) {
+      if (other !== level) {
+        try { dates.push(...completedStudyDays(readLocalProgress(other))); }
+        catch { /* An unreadable level does not erase the remaining dates. */ }
+      }
+    }
+    return [...new Set(dates)].filter(date => date <= day);
+  }, [record, level, client, userId, day, historyChange, otherRemoteDays]);
 
   function reloadProgress() {
     setError('');
@@ -330,13 +375,13 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     .flatMap(id => { const word = wordsById.get(id); return word ? [word] : []; });
   const learning = progress.phase === 'learn';
   const current = learning ? batchWords[progress.position] : wordsById.get(progress.review[progress.reviewIndex]);
-  const day = localDay();
   const difficult = levelWords.filter(word => {
     const card = progress.daily?.cards[word.id];
     return card ? card.marked && card.due <= day : progress.difficult[word.id];
   });
   const learned = levelWords.filter(word => progress.learned[word.id] || progress.daily?.cards[word.id]);
   const canAsk = (id: string) => hints.get(id)?.eligible === true;
+  const todayTest = completedLessonTest(progress, day, canAsk);
   const pendingTests = progress.pending.map(batch => ({
     batch,
     ids: catalogBatchIds(catalogHistory, level, batch, activeIds)
@@ -349,9 +394,10 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     difficult: levelWords.filter(word => (progress.difficult[word.id] || progress.daily?.cards[word.id]?.marked) && canAsk(word.id)).map(word => word.id),
   };
 
-  async function startQuiz(ids: string[], count: number, batch?: number, guided = false) {
-    if (quiz) { setTestOpen(true); onTest(); return; }
-    const selected = shuffle(ids.filter(canAsk)).slice(0, count);
+  async function startQuiz(ids: string[], count: number, batch?: number, ordered = false) {
+    if (quiz) { await resumeQuiz(); return; }
+    const eligible = ids.filter(canAsk);
+    const selected = (ordered ? eligible : shuffle(eligible)).slice(0, count);
 
     if (!selected.length) {
       setNotice('출제할 수 있는 단어가 없습니다.');
@@ -359,7 +405,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     }
     const saved = await mutate(() => ({
       ...progress,
-      quiz: { ...(guided ? { guided: 'preview' as const } : {}), kind: batch === undefined ? 'practice' : 'batch', ids: selected, index: 0, wrong: [], round: 0, attempts: [] },
+      quiz: { kind: batch === undefined ? 'practice' : 'batch', ids: selected, index: 0, wrong: [], round: 0, attempts: [] },
       pending: progress.pending.filter(index => index !== batch),
     }));
     if (saved) {
@@ -369,14 +415,17 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     }
   }
 
-  function beginRecall() {
-    if (!quiz || quiz.guided !== 'preview') return;
-    // Vary the order to test recall of each meaning, not the visible list order.
-    const ids = [...quiz.ids];
-    const block = ids.slice(quiz.index, quiz.index + PRACTICE_GROUP);
-    ids.splice(quiz.index, block.length, ...shuffle(block));
-    void mutate(() => ({ ...progress, quiz: { ...quiz, ids, guided: 'recall' } }));
+  async function resumeQuiz() {
+    if (!quiz) return;
+    // Keep saved question order and completed attempts; obsolete preview
+    // phases in legacy sessions now open directly at the next question.
+    if (quiz.guided === 'preview' && !await mutate(() => ({ ...progress, quiz: { ...quiz, guided: 'recall' } }))) return;
+    setNotice('');
+    setTestOpen(true);
+    onTest();
   }
+
+  const startToday = !quiz && todayTest.ids.length ? () => void startQuiz(todayTest.ids, todayTest.ids.length, undefined, true) : undefined;
 
   async function checkAnswer(word: Word, answer: string, mode: AnswerMode = 'spelling'): Promise<Grade> {
     if (!session) return gradeJapanese(word, answer, mode, prefs.romaji);
@@ -395,7 +444,8 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     let grade: Grade;
     const saved = await mutate(async () => {
       grade = skip ? { correct: false, answer: expectedAnswer(quizWord, mode) } : await checkAnswer(quizWord, input, mode);
-      return applyGrade(progress, input, grade);
+      const next = applyGrade(progress, input, grade);
+      return next.quiz?.guided === 'preview' ? { ...next, quiz: { ...next.quiz, guided: 'recall' } } : next;
     });
     if (saved) setFeedback({ guided: Boolean(quiz.guided), grade, input, word: quizWord, mode, index: quiz.index, count: quizIds.length, round: quiz.round, title: quiz.kind === 'practice' ? `${level} 타이핑 테스트` : '30개 묶음 입력 테스트' });
   }
@@ -419,18 +469,16 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     <>
       {error && <div className="message error" role="alert">{error}{clash && <button className="link" onClick={reloadProgress}>최신 기록 불러오기</button>}</div>}
       {notice && <div className="message" role="status">{notice}<button className="link" onClick={() => setNotice('')}>닫기</button></div>}
-      {tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} /> : tab === 'library' ? <RailLibrary level={level} words={dailyWords} progress={progress} onBatch={onBatch} /> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} /> : tab === 'test' ? (
-        testOpen && !feedback && quiz?.guided === 'preview' ?
-          <PracticePreview quiz={quiz} words={wordsById} busy={disabled} onFocus={onFocus} pause={() => setTestOpen(false)} begin={beginRecall} /> :
+      {tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={mutate} checkAnswer={checkAnswer} onFocus={onFocus} studyDays={studyDays} day={day} onTodayTest={startToday} /> : tab === 'library' ? <RailLibrary level={level} words={dailyWords} progress={progress} onBatch={onBatch} /> : tab === 'profile' ? <RailProfile days={studyDays} today={day} level={level} local={!client} showHistory={onHistory} /> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} back={onProfile} /> : tab === 'test' ? (
         testOpen && (feedback || quizWord) ?
           <RailBatchQuiz title={feedback?.title ?? (quiz?.kind === 'practice' ? `${level} 타이핑 테스트` : '30개 묶음 입력 테스트')}
             guided={feedback?.guided ?? Boolean(quiz?.guided)} word={quizWord} feedback={feedback} index={quiz?.index ?? 0} count={quizIds.length} round={quiz?.round ?? 0}
             hint={hint} busy={disabled} onFocus={onFocus} onPause={() => { setFeedback(undefined); setTestOpen(false); }}
             onSubmit={submitBatch} onNext={closeBatchFeedback} /> :
-          <RailTest level={level} pools={pools} words={wordsById} saved={quiz} last={progress.tests?.at(-1)} batches={pendingTests}
-            busy={disabled} resume={() => { setNotice(''); setTestOpen(true); }}
+          <RailTest level={level} pools={pools} today={todayTest} words={wordsById} saved={quiz} last={progress.tests?.at(-1)} batches={pendingTests}
+            busy={disabled} resume={() => void resumeQuiz()}
             discard={() => { if (quiz?.kind === 'practice') void mutate(() => ({ ...progress, quiz: null })); }}
-            start={(ids, count, guided) => startQuiz(ids, count, undefined, guided)} startBatch={(ids, batch) => startQuiz(ids, ids.length, batch)} />
+            start={(ids, count, ordered) => startQuiz(ids, count, undefined, ordered)} startBatch={(ids, batch) => startQuiz(ids, ids.length, batch)} />
       ) : !batchPaused && progress.phase !== 'home' && current ? (
         <section className="panel study">
           <div className="row">

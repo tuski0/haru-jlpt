@@ -104,7 +104,7 @@ function formatDay(day: string): string {
   return `${year}년 ${month}월 ${date}일`;
 }
 
-export function RailHistory({ level, words, progress }: { level: Level; words: Word[]; progress: DailyProgress }) {
+export function RailHistory({ level, words, progress, back }: { level: Level; words: Word[]; progress: DailyProgress; back: () => void }) {
   const history = progress.daily?.history ?? [];
   const recent = history.slice(-10).reverse();
   const cards = progress.daily?.cards ?? {};
@@ -113,6 +113,7 @@ export function RailHistory({ level, words, progress }: { level: Level; words: W
   const streak = dailyStreak(progress, localDay());
   return <div className="rail-history">
     <header className="view-intro">
+      <button className="app-text-btn" onClick={back} type="button">← 마이페이지로 돌아가기</button>
       <span>{level} · 학습 현황</span>
       <h1>학습 기록</h1>
 
@@ -123,7 +124,7 @@ export function RailHistory({ level, words, progress }: { level: Level; words: W
       <dl className="record-stats">
         <div><dt>남은 단어</dt><dd>{(words.length - seen).toLocaleString('ko-KR')}개</dd></div>
         <div><dt>암기 완료</dt><dd>{mastered.toLocaleString('ko-KR')}개</dd></div>
-        <div><dt>연속 학습</dt><dd>{streak}일</dd></div>
+        <div><dt>이 급수 연속 학습</dt><dd>{streak}일</dd></div>
       </dl>
       <p>간격을 두고 세 번 복습에 성공하면 ‘암기 완료’로 기록돼요.</p>
     </section>

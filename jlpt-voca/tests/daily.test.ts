@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { advanceDailyNew, advanceReviewCard, beginDaily, beginExtraReview, dueReviews, dailyPlan, dailyStreak, gradeDaily, localDay, MASTERY_STEP, type DailyProgress } from '../lib/daily.ts';
+import { advanceDailyNew, advanceReviewCard, beginDaily, beginExtraReview, completedLessonTest, completedStudyDays, streakFromDays, dueReviews, dailyPlan, dailyStreak, gradeDaily, localDay, MASTERY_STEP, type DailyProgress } from '../lib/daily.ts';
 import { nextRecall } from '../lib/spacing.ts';
 import { emptyProgress } from '../lib/progress.ts';
 import type { Word } from '../lib/vocabulary.ts';
@@ -160,4 +160,25 @@ test('user-chosen session size is bounded by available words and fixed once star
   assert.equal(beginDaily(paused, all, d2, 20), paused);
   assert.equal(session(paused).newIds.length, 50);
   assert.equal(session(paused).newIndex, 1);
+});
+
+
+test('same-day test keeps completed new and review order, skips repeats and untestable cards, and survives extra study', () => {
+  const p = { ...emptyProgress(), learned: { 복습: true }, difficult: { 복습: true } };
+  const terms = [word('첫째'), word('둘째'), word('복습')];
+  let progress = beginDaily(p, terms, d1);
+  assert.deepEqual(completedLessonTest(progress, d1, () => true).ids, []);
+  progress = advanceDailyNew(progress, d1, true);
+  progress = advanceDailyNew(progress, d1, false);
+  progress = advanceReviewCard(progress, d1, true);
+  progress = advanceReviewCard(progress, d1, true);
+  assert.deepEqual(completedLessonTest(progress, d1, id => id !== '둘째'), { ids: ['첫째', '복습'], excluded: 1 });
+  assert.deepEqual(completedLessonTest(progress, d2, () => true).ids, []);
+  const extra = beginExtraReview({ ...progress, difficult: { ...progress.difficult, 추가: true } }, [...terms, word('추가')], d1);
+  assert.equal(extra.daily?.session?.extra, true);
+  const completedExtra = advanceReviewCard(extra, d1, true);
+  assert.deepEqual(completedLessonTest(completedExtra, d1, () => true).ids, ['첫째', '둘째', '복습']);
+  assert.equal(streakFromDays([...completedStudyDays(progress), ...completedStudyDays(completedExtra), d2], d2), 2);
+  assert.equal(streakFromDays([d1, d2, d2], '2026-12-19'), 2);
+  assert.equal(streakFromDays([d1, d2], '2026-12-20'), 0);
 });

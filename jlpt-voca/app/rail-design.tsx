@@ -7,6 +7,8 @@ const icons: Record<string, string> = {
   chevron: 'm6 9 6 6 6-6',
   search: 'M20 20l-4.5-4.5m2-5A6.5 6.5 0 1 1 4.5 10.5a6.5 6.5 0 0 1 13 0',
   home: 'M3 10l9-7 9 7v11h-6v-7H9v7H3Z',
+  profile: 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM4 21v-2c0-3 3-5 8-5s8 2 8 5v2',
+  flame: 'M13 2c1 5-3 6-3 10-1-1-2-2-2-4-2 3-4 5-4 8a8 8 0 0 0 16 0c0-5-4-8-7-14Z',
   history: 'M3 20H21M5 16v-5m7 5V5m7 11V8',
   train: 'M5 4h14v13H5zM8 17l-2 4m10-4 2 4M5 11h14M8 14h.01M16 14h.01',
   flag: 'M6 22V3c6-4 8 4 14 0v10c-6 4-8-4-14 0',

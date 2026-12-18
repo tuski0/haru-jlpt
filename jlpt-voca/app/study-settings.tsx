@@ -42,7 +42,7 @@ export function SettingsButton({ busy, local }: { busy: boolean; local: boolean 
             <div className="choice-grid compact">{STUDY_SIZES.map(size => <button type="button" key={size}
               aria-pressed={prefs.dailySize === size} onClick={() => change('dailySize', size)}>{size}개</button>)}</div>
           </fieldset>
-          <fieldset className="choice-field"><legend>타이핑 테스트 · 문항 수</legend>
+          <fieldset className="choice-field"><legend>타이핑 테스트 · 다른 범위 문항 수</legend>
             <div className="choice-grid compact">{STUDY_SIZES.map(size => <button type="button" key={size}
               aria-pressed={prefs.testSize === size} onClick={() => change('testSize', size)}>{size}문항</button>)}</div>
           </fieldset>
