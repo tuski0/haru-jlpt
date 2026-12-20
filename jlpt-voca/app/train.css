@@ -172,7 +172,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .lesson-instruction { margin: 0 0 var(--s16); color: var(--muted); font-size: 16px; font-weight: 710; }
 .lesson-hint { margin: var(--s16) 0 0; color: var(--muted); font-size: 16px; }
 .lesson-clue { display: inline-block; padding: var(--s8); background: #f3f0f7; border-radius: 7px; font-size: 14px; }
-.vocab-card-dock { display: grid; gap: var(--s8); flex: none; }
+.vocab-card-dock { display: grid; row-gap: var(--s16); flex: none; }
 .card-hint-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s8); }
 .card-hint-actions button {
   min-height: 44px; min-width: 0; padding: var(--s8); border-radius: 12px; color: #50466a; background: #f3f0f7; font-weight: 650;

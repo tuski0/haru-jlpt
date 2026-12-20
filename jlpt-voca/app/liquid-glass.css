@@ -103,6 +103,14 @@ button { border: 0; }
 }
 .rail-shell .app-primary:not(:disabled):hover { filter: brightness(.94); }
 .rail-shell .app-secondary { background-color: var(--route-tint,#eceaf5); color: var(--route,#453b74); }
+/* On vocabulary cards, both classifications are primary actions; hints remain quiet. */
+.rail-shell .vocab-card-dock .recall-actions > button:not(:disabled) {
+  background-color: #614caa; color: #fff;
+  background-image: linear-gradient(153deg,rgba(255,255,255,.13),transparent 55%,rgba(0,0,0,.09));
+  box-shadow: 0 4px 12px #29344d18;
+}
+.rail-shell .vocab-card-dock .recall-actions > .app-secondary:not(:disabled) { background-color: #84551b; }
+.rail-shell .vocab-card-dock .recall-actions > button:not(:disabled):hover { filter: brightness(.94); }
 :is(.grade-options,.choice-grid) button[aria-pressed=true],
 .rail-test .test-setup .choice-grid button[aria-pressed=true],
 .rail-library .filter-chips button[aria-pressed=true],.rail-kanji .kanji-filters [aria-pressed=true] {
