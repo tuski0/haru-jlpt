@@ -31,4 +31,4 @@
   .kanji-stroke.drawing { animation: none; stroke-dashoffset: 0; }
 }
 
-.lesson-content:has(.kanji-detail-toggle[aria-expanded="true"]) { flex: 1 0 auto; max-height: none; }
+.lesson-content:not(.vocab-card-content):has(.kanji-detail-toggle[aria-expanded="true"]) { flex: 1 0 auto; max-height: none; }

@@ -8,8 +8,7 @@ import { expectedAnswer, requiresKanjiSpelling, type AnswerMode } from '../lib/j
 import { QuizAnswerForm, useJapaneseQuizInput } from './japanese-quiz-input';
 import AnswerFeedback from './answer-feedback';
 import KanjiDetails from './kanji-details';
-import RecallActions from './recall-actions';
-import VocabCardPrompt from './vocab-card-prompt';
+import VocabRecallCard from './vocab-recall-card';
 import RailLandscape, { trainRoute } from './rail-landscape';
 import styles from './rail-home.module.css';
 import { offset } from '../lib/spacing';
@@ -267,6 +266,10 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
     <div className="lesson-dock"><div className="lesson-actions">{onTodayTest && <button className="app-secondary" type="button" onClick={() => { leave(); onTodayTest(); }}>오늘 배운 단어 테스트</button>}<button className="app-primary" onClick={leave}>학습으로 돌아가기 <RailIcon name="arrow" /></button></div></div>
   </section>;
 
+  const label = <div className="quiz-meta">
+    <div className={quiz ? 'lesson-type is-quiz' : 'lesson-type'}><RailIcon name={quiz ? 'quiz' : 'card'} /> {quiz ? '복습 퀴즈' : newWord ? '새 단어 카드' : '복습 카드'}</div>
+    {newWord && !!active.reviewIds.length && <span className="queued-count">복습 대기 {active.reviewIds.length}개</span>}
+  </div>;
   return <section className={[
     'lesson-screen', quiz && 'quiz-screen', answerInput.classNames,
   ].filter(Boolean).join(' ')} style={answerInput.style} aria-label="일일 학습">
@@ -275,23 +278,23 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
       <Meter value={index} total={count} />
       <strong>{Math.min(count, index + (feedback ? 0 : 1))} / {count}</strong>
     </div>
-    <div className="lesson-content">
-      <div className="quiz-meta">
-        <div className={quiz ? 'lesson-type is-quiz' : 'lesson-type'}><RailIcon name={quiz ? 'quiz' : 'card'} /> {quiz ? '복습 퀴즈' : newWord ? '새 단어 카드' : '복습 카드'}</div>
-        {newWord && !!active.reviewIds.length && <span className="queued-count">복습 대기 {active.reviewIds.length}개</span>}
+    {card ? <VocabRecallCard key={`${newWord ? 'new' : 'review'}:${index}:${card.id}`}
+      word={card} label={label} reviewing={!newWord} busy={busy} onRate={advance} /> : <>
+      <div className="lesson-content">
+        {label}
+        {quiz ? <div className="lesson-prompt">
+          {!feedback && <p className="lesson-instruction">{requiresKanjiSpelling(quiz) ? '한자가 들어가는 단어는 한자 표기로 답하세요.' : '뜻에 맞는 일본어 표기를 써 보세요.'}</p>}
+          <h1 className="app-kr-word">{quiz.ko}</h1>
+          {hint && <p className="lesson-hint lesson-clue">힌트 · <strong>{hint}</strong></p>}
+          {feedback && <KanjiDetails key={quiz.id} text={quiz.w} />}
+        </div> : <p role="alert">이 학습에서 단어를 찾지 못했어요.</p>}
       </div>
-      {card ? <VocabCardPrompt key={`${newWord ? 'new' : 'review'}:${index}:${card.id}`} word={card} reviewing={!newWord} /> : quiz ? <div className="lesson-prompt">
-        {!feedback && <p className="lesson-instruction">{requiresKanjiSpelling(quiz) ? '한자가 들어가는 단어는 한자 표기로 답하세요.' : '뜻에 맞는 일본어 표기를 써 보세요.'}</p>}
-        <h1 className="app-kr-word">{quiz.ko}</h1>
-        {hint && <p className="lesson-hint lesson-clue">힌트 · <strong>{hint}</strong></p>}
-        {feedback && <KanjiDetails key={quiz.id} text={quiz.w} />}
-      </div> : <p role="alert">이 학습에서 단어를 찾지 못했어요.</p>}
-    </div>
-    <div className={feedback ? `lesson-dock dock-feedback ${feedback.correct ? 'answer-right' : 'answer-wrong'}` : 'lesson-dock'}>
-      {card ? <RecallActions busy={busy} onRate={advance} /> : quiz ? feedback ? <>
-        <AnswerFeedback word={quiz} grade={feedback} input={feedback.input} alternate={feedbackAlt} />
-        <div className="lesson-actions"><button type="button" autoFocus className="app-primary" disabled={busy} onClick={() => void nextFeedback()}>다음 <RailIcon name="arrow" /></button></div>
-      </> : <QuizAnswerForm answer={answerInput} onGrade={() => { void grade(); }} onSkip={() => { void grade(true); }} /> : <div className="lesson-actions">{onTodayTest && <button className="app-secondary" type="button" onClick={() => { leave(); onTodayTest(); }}>오늘 배운 단어 테스트</button>}<button className="app-primary" onClick={leave}>학습으로 돌아가기</button></div>}
-    </div>
+      <div className={feedback ? `lesson-dock dock-feedback ${feedback.correct ? 'answer-right' : 'answer-wrong'}` : 'lesson-dock'}>
+        {quiz ? feedback ? <>
+          <AnswerFeedback word={quiz} grade={feedback} input={feedback.input} alternate={feedbackAlt} />
+          <div className="lesson-actions"><button type="button" autoFocus className="app-primary" disabled={busy} onClick={() => void nextFeedback()}>다음 <RailIcon name="arrow" /></button></div>
+        </> : <QuizAnswerForm answer={answerInput} onGrade={() => { void grade(); }} onSkip={() => { void grade(true); }} /> : <div className="lesson-actions">{onTodayTest && <button className="app-secondary" type="button" onClick={() => { leave(); onTodayTest(); }}>오늘 배운 단어 테스트</button>}<button className="app-primary" onClick={leave}>학습으로 돌아가기</button></div>}
+      </div>
+    </>}
   </section>;
 }

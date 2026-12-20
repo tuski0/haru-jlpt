@@ -103,8 +103,7 @@ button { border: 0; }
 }
 .rail-shell .app-primary:not(:disabled):hover { filter: brightness(.94); }
 .rail-shell .app-secondary { background-color: var(--route-tint,#eceaf5); color: var(--route,#453b74); }
-:is(.grade-options,.choice-grid,.card-hint-actions) button[aria-pressed=true],
-.rail-shell .card-hint-actions button[aria-expanded=true],
+:is(.grade-options,.choice-grid) button[aria-pressed=true],
 .rail-test .test-setup .choice-grid button[aria-pressed=true],
 .rail-library .filter-chips button[aria-pressed=true],.rail-kanji .kanji-filters [aria-pressed=true] {
   box-shadow: none; color: #fff; background-color: var(--route,#4c4287); background-image: none;
@@ -143,8 +142,7 @@ button { border: 0; }
 .rail-shell .station-workspace .app-primary,.rail-shell .rail-kanji .app-primary { border-radius: 24px; }
 .grade-options button:not(:disabled)[aria-pressed=true],
 .input-settings .choice-grid button:not(:disabled)[aria-pressed=true],
-.rail-shell :is(.choice-grid,.filter-chips,.kanji-filters) button:not(:disabled)[aria-pressed=true],
-.rail-shell .card-hint-actions button:not(:disabled)[aria-expanded=true] {
+.rail-shell :is(.choice-grid,.filter-chips,.kanji-filters) button:not(:disabled)[aria-pressed=true] {
   color: #fff; background-color: var(--route,#4c4287);
   background-image: linear-gradient(145deg,rgba(255,255,255,.095),transparent);
 }

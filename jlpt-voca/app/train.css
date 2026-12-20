@@ -153,15 +153,29 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .lesson-type .rail-icon { width: 17px; height: 17px; }
 .lesson-prompt { align-self: center; padding: var(--s16) var(--s8); text-align: center; overflow-wrap: anywhere; }
 .lesson-prompt h1 { margin: 0; letter-spacing: -.04em; line-height: 1.14; }
+/* The hint region has its own track and scroll; opening a hint never re-centers the word. */
+.lesson-content.vocab-card-content { grid-template-rows: auto minmax(0, 1fr); }
+.vocab-card-prompt {
+  align-self: stretch; min-height: 0; padding-block: 0; display: grid;
+  grid-template-rows: minmax(var(--s16), .55fr) auto minmax(var(--s24), 1fr);
+}
+.vocab-card-prompt h1 { grid-row: 2; min-width: 0; }
+.vocab-card-hints {
+  grid-row: 3; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  scrollbar-gutter: stable both-edges; padding: var(--s8);
+}
+.vocab-card-hints:focus-visible { outline: 2px solid var(--violet); outline-offset: -2px; border-radius: var(--s8); }
+
 .app-jp-word { font-family: "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", "Noto Sans JP", sans-serif; font-size: clamp(52px, 11vw, 96px); font-weight: 780; }
 .app-jp-word.long-word { font-size: clamp(37px, 7vw, 67px); }
 .app-kr-word { font-size: clamp(32px, 7.7vw, 54px); font-weight: 750; }
 .lesson-instruction { margin: 0 0 var(--s16); color: var(--muted); font-size: 16px; font-weight: 710; }
 .lesson-hint { margin: var(--s16) 0 0; color: var(--muted); font-size: 16px; }
 .lesson-clue { display: inline-block; padding: var(--s8); background: #f3f0f7; border-radius: 7px; font-size: 14px; }
-.card-hint-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--s8); margin-block: var(--s16) var(--s8); }
+.vocab-card-dock { display: grid; gap: var(--s8); flex: none; }
+.card-hint-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s8); }
 .card-hint-actions button {
-  min-height: 44px; padding: var(--s8) var(--s16); border-radius: 12px; color: #50466a; background: #f3f0f7; font-weight: 650;
+  min-height: 44px; min-width: 0; padding: var(--s8); border-radius: 12px; color: #50466a; background: #f3f0f7; font-weight: 650;
 }
 .card-hint-actions button:hover, .card-hint-actions button[aria-expanded="true"] { color: var(--violet-dark); background: #e9e2f9; }
 .lesson-kana { margin: 0; color: var(--violet-dark); font-size: clamp(22px, 6vw, 27px); font-weight: 720; }

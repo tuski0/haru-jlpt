@@ -4,8 +4,8 @@ type Props = {
 };
 
 export default function RecallActions({ busy, onRate }: Props) {
-  return <div className="lesson-actions recall-actions" role="group" aria-label="기억 여부">
-    <button type="button" disabled={busy} className="app-secondary" onClick={() => onRate(false)}>아직 모르겠어요</button>
-    <button type="button" disabled={busy} className="app-primary" onClick={() => onRate(true)}>기억했어요</button>
+  return <div className="lesson-actions recall-actions" role="group" aria-label="단어 분류">
+    <button type="button" disabled={busy} className="app-secondary" onClick={() => onRate(false)}>모르는 단어</button>
+    <button type="button" disabled={busy} className="app-primary" onClick={() => onRate(true)}>아는 단어</button>
   </div>;
 }

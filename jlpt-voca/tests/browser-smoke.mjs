@@ -106,7 +106,7 @@ try {
         return [button.getAttribute('aria-expanded') === 'true', Boolean(panel && !panel.hidden), Boolean(panel?.textContent.trim())];
       });
     })()`);
-    assert.deepEqual(snapshot, [reading, meaning].map(open => [open, open, open]));
+    assert.deepEqual(snapshot, [meaning, reading].map(open => [open, open, open]));
   }
   const level = async target => {
     await click('목표 급수');
@@ -232,6 +232,41 @@ try {
         return innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth &&
           !!button && button.left >= 0 && button.right <= innerWidth && button.bottom <= innerHeight && button.height >= 44;
       })()`));
+    }
+    await changeViewport(390, 844);
+  }
+  async function verifyStableCardHints() {
+    const bounds = () => evaluate(`(() => {
+      const word = document.querySelector('.vocab-card-prompt .app-jp-word');
+      const selectors = ['.card-hint-actions button', '.recall-actions button'];
+      const nodes = [word, ...selectors.flatMap(sel => [...document.querySelectorAll(sel)])];
+      return nodes.map(node => {
+        const { top, left, right, bottom } = node.getBoundingClientRect();
+        return [top, left, right, bottom, top >= 0 && left >= 0 && right <= innerWidth && bottom <= innerHeight && bottom - top >= 44];
+      });
+    })()`);
+    for (const [width, height] of [[320, 640], [390, 844], [1280, 800]]) {
+      await changeViewport(width, height);
+      await hints(false, false);
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('.vocab-card-dock button')].map(button => button.textContent.trim())`),
+        ['뜻 보기', '발음 보기', '모르는 단어', '아는 단어']);
+      const baseline = await bounds();
+      assert.equal(baseline.length, 5);
+      assert.ok(baseline.every(item => item[4]), `Vocabulary card controls are not all reachable at ${width}px`);
+      const [, topLeft, topRight, bottomLeft, bottomRight] = baseline;
+      assert.equal(topLeft[0], topRight[0]);
+      assert.equal(bottomLeft[0], bottomRight[0]);
+      assert.equal(topLeft[1], bottomLeft[1]);
+      assert.equal(topRight[1], bottomRight[1]);
+      assert.ok(topLeft[2] < topRight[1] && topLeft[3] < bottomLeft[0]);
+      for (const [label, reading, meaning] of [
+        ['발음 보기', true, false], ['뜻 보기', true, true], ['발음 접기', false, true], ['뜻 접기', false, false],
+        ['뜻 보기', false, true], ['발음 보기', true, true], ['뜻 접기', true, false], ['발음 접기', false, false],
+      ]) {
+        await click(label);
+        await hints(reading, meaning);
+        assert.deepEqual(await bounds(), baseline, `Vocabulary card shifted after ${label} at ${width}px`);
+      }
     }
     await changeViewport(390, 844);
   }
@@ -408,7 +443,7 @@ try {
   await click('학습 시작');
   await lessonCount('1 / 50');
   assert.equal(await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N3')).state.daily.session.newIds.length"), 50);
-  await click('기억했어요');
+  await click('아는 단어');
   await lessonCount('2 / 50');
   await evaluate("document.querySelector('.lesson-close').click()");
   await body('이어서 학습');
@@ -436,6 +471,7 @@ try {
   await evaluate("localStorage.setItem('haru-jlpt-v1', 'legacy-test-record')");
   await click('학습 시작');
   await lessonCount('1 / 10');
+  await verifyStableCardHints();
   await verifyResponsiveAction('.lesson-actions .app-primary');
   assert.equal(await evaluate("document.querySelector('.rail-nav')"), null);
   assert.equal(await evaluate("document.querySelectorAll('.recall-actions button:not(:disabled)').length"), 2);
@@ -448,7 +484,7 @@ try {
     d.setUTCDate(d.getUTCDate() + n);
     return d.toISOString().slice(0, 10);
   };
-  const hard = '아직 모르겠어요', easy = '기억했어요';
+  const hard = '모르는 단어', easy = '아는 단어';
   const noSchedule = async () => assert.equal(await evaluate(`document.querySelector('.recall-actions time, .word-due') === null && !/내일|[0-9]+일 뒤|다음 복습일/.test(document.body.innerText)`), true);
   // Only these first-pass misses enter the second test, before any date is assigned.
   const dueWords = ['会う', '青', '青い'];
@@ -465,12 +501,12 @@ try {
     assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
     await hints(false, false);
     if (i === 0) {
-      await click('읽기 보기'); await hints(true, false);
+      await click('발음 보기'); await hints(true, false);
       assert.equal(await evaluate("document.querySelector('.lesson-kana').textContent"), word.r);
-      await click('읽기 접기'); await hints(false, false);
+      await click('발음 접기'); await hints(false, false);
       await click('뜻 보기'); await hints(false, true);
       assert.equal(await evaluate("document.querySelector('.lesson-meaning').textContent"), word.ko);
-      await click('읽기 보기'); await hints(true, true);
+      await click('발음 보기'); await hints(true, true);
       await click('뜻 접기'); await hints(true, false);
     }
     await body(hard);
@@ -852,6 +888,7 @@ try {
   await assertWeek(1, true); // N5's completion is still checked on N4 before any N4 lesson.
   await enterBatch();
   await body('단어장 · 새 단어 카드');
+  await verifyStableCardHints();
   // N4's original batch 1 has 29 active entries after reviewed deduplication.
   const n4BatchLength = 29;
   for (let i = 0; i < n4BatchLength; i++) {
@@ -861,7 +898,7 @@ try {
       await click('뜻 보기'); await hints(false, true);
       await evaluate("document.querySelector('.lesson-close').click()");
       await enterBatch(); await body('단어장 · 새 단어 카드'); await hints(false, false);
-      await click('읽기 보기'); await hints(true, false);
+      await click('발음 보기'); await hints(true, false);
     }
     await click(i === 0 ? hard : easy);
   }
@@ -892,7 +929,7 @@ try {
   assert.ok(pendingN4.newIds.every(id => !savedN4.learned[id]));
   for (let i = 0; i < pendingN4.newIds.length; i++) {
     await lessonCount(`${i + 1} / 10`);
-    await click('기억했어요');
+    await click('아는 단어');
   }
   await body('오늘 배운 단어 테스트');
   // No card or miss repeated in a review round; the ordered spelling test opens directly.
@@ -928,10 +965,10 @@ try {
   await typeText('rail-answer', candidate.w);
   await click('정답 확인'); await body('정답이에요!'); await body('모두 기억했어요!');
   await click('테스트 메뉴로'); await click('학습'); await click('학습 시작');
-  for (let i=0; i<10; i++) { await click('기억했어요'); }
+  for (let i=0; i<10; i++) { await click('아는 단어'); }
   await body('복습 카드'); await body(symbol.w);
   assert.equal(await evaluate("document.querySelector('#rail-answer')"), null);
-  await click('읽기 보기'); await hints(true, false); await body('ばつ'); await click('기억했어요');
+  await click('발음 보기'); await hints(true, false); await body('ばつ'); await click('아는 단어');
   await body('오늘 배운 단어 테스트');
   assert.ok(!(await n2()).courses.daily.quiz.ids.includes(symbol.id));
 
