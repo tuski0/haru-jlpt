@@ -41,3 +41,13 @@
 - 서로 다른 기존 카드가 동일한 표기·읽기로 겹치거나 뜻별 판단 근거가 약하면 보류했습니다. 예: 掻く(긁다)와 별도의 かく, 生る(열매가 맺히다)와 なる(되다). 取る·撮る, 会う·合う는 동음어라는 이유로 정답을 공유하지 않습니다. 코퍼스와 사전으로 7,961개 모두의 개별 표기 우위를 확인했다는 뜻이 아닙니다.
 
 **재현.** ID별 전후·근거·확인 가능한 어휘소/사전 ID는 `scripts/preferred-spellings.json`에 있습니다. `python scripts/check-preferred-spellings.py`로 현재 덱을, 위 원본 생성기와 `verify-vocabulary.py`로 기존 8,025개 ID·273개 묶음 보존 및 재현성을 검사합니다. 외부 파일 검증: `python scripts/check-preferred-spellings.py --bccwj BCCWJ_WritingFormTable.xlsx --jmdict JMdict_e.gz` (openpyxl, lxml 필요). [JMdict 다운로드](https://www.edrdg.org/pub/Nihongo/JMdict_e.gz)는 갱신되므로 나중에 차이가 날 수 있습니다. 사용본 SHA-256: BCCWJ `2c069605b7a64a2d6b09e3086b14ed92fb4a497b1f279bc9bb9478b773f940af`, JMdict `d566263c47958eeb37a4fc1f321619095c4b7646a4f9436256f58d6a035f340a`. 전체 외부 원본은 저장소에 재배포하지 않습니다.
+
+## 카드 앞면에 표기를 하나만 (2026-12-21)
+
+N5~N1의 기존 활성 7,961개 카드의 앞면 전체를 검사했습니다. 기호로 표제를 나열한 28건(세미콜론 29개)을 발견해 `scripts/combined-headwords.json`에서 하나씩 정리했습니다. 접두사·접미사의 물결 기호와 정상적인 복수 독음은 표제 나열이 아니므로 제거하지 않았습니다.
+
+- **카드를 분리:** 足(발목 아래의 발) / 脚(사람의 다리 또는 가구의 받침), 回る(돌다) / 回す(돌리다), 初め(처음·초반) / 始め(시작). 足는 다리 전체를 가리키기도 합니다. 채점 질문의 뜻을 좁혀 구분합니다. 이미 독립 카드가 있던 四角・四角い, 絨毯・カーペット, 堅い・硬い 등은 중복을 만들지 않고 재사용합니다. 단위는 キログラム과 キロメートル로 표시·채점하며 두 단위의 줄임말 キロ는 보충 설명과 검색에서 보존합니다.
+- **이형을 숨김:** 川／河, コンピューター／コンピュータ처럼 허용되는 표현은 대표 하나를 앞면에 놓고, 뜻을 열면 용례를 확인할 수 있습니다. 검색 별칭과 문항의 정답 집합은 구분합니다. 실제 분리한 글자(예: 脚)는 검색에서 별개 카드로 찾을 수 있고, 공통 읽기(あし)는 둘 다 찾습니다. 실제 발음이 다른 쌍은 글자 변환 후보도 알맞은 읽기에만 넣습니다.
+- **진도:** 기존 8,025개 ID와 273개 묶음의 기존 위치는 유지했습니다. 같은 의미의 기존 카드로 옮긴 ある·四角·パート의 옛 ID도 이어서 읽을 수 있습니다. 새 ID 3개는 예전 카드의 학습 여부를 물려받지 않습니다. 새로 시작하는 일일 학습에서는 분리한 단어가 원래 카드 옆에 나오고, 이미 열린 묶음의 위치를 보존하려고 해당 급수의 묶음에는 끝의 추가 묶음으로 두었습니다.
+
+참고: 일본 문화청 [이자 동훈 한자 쓰임](https://www.bunka.go.jp/seisaku/bunkashingikai/kokugo/shoiinkai/iinkai_07/pdf/shiryo_2.pdf#page=7), [상용한자 음훈 색인](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/kanji/joyokanjisakuin/), [외래어 표기 예시](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/gairai/huroku02.html), [EDRDG JMdict](https://www.edrdg.org/jmdict/j_jmdict.html). 전체 스캔은 표제 나열에 대한 검증이며 모든 한국어 뜻의 검수를 의미하지 않습니다.

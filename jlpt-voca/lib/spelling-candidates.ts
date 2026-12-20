@@ -12,11 +12,14 @@ export function buildSpellingIndex(words: readonly Word[]): ReadonlyMap<string, 
     const oldHeads = new Set(word.sourceHeadword?.split(';').map(form => form.trim()));
     const forms = [word.w, ...(word.spellings ?? []).filter(form => !oldHeads.has(form))]
       .map(form => form.trim().normalize('NFC')).filter(Boolean);
-    for (const reading of new Set([word.r, ...(word.readings ?? [])])) {
+    const readingsAndForms = word.spellingsByReading
+      ? Object.entries(word.spellingsByReading)
+      : [...new Set([word.r, ...(word.readings ?? [])])].map(reading => [reading, forms] as const);
+    for (const [reading, candidates] of readingsAndForms) {
       if (!isKanaReading(reading)) continue;
       const key = exactReadingKey(reading);
       const matches = index.get(key) ?? new Set<string>();
-      for (const form of forms) matches.add(form);
+      for (const form of candidates) matches.add(form);
       index.set(key, matches);
     }
   }

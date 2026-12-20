@@ -1,6 +1,6 @@
 import { isKanaReading, previewReading, toHiragana } from './japanese.ts';
 import type { KanjiMarks, Mark } from './joyo.ts';
-import type { Word } from './vocabulary.ts';
+import { displayedMeaning, type Word } from './vocabulary.ts';
 
 export type ReadingCard = { word: string; readings: string[]; meaning: string };
 export type RecallItem = { glyph: string; cards: readonly ReadingCard[] };
@@ -14,10 +14,10 @@ export function buildReadingExamples(words: readonly Word[], allowed: ReadonlySe
   const grouped = new Map<string, Candidate[]>();
   for (const word of words) {
     if (word.readingOnly || word.typingDisabled || !word.ko.trim() || !japanese.test(word.w)) continue;
-    const readings = [...new Set([word.r, ...(word.readings ?? [])].filter(isKanaReading).map(toHiragana))];
+    const readings = [...new Set((word.cardReading ? [word.cardReading] : [word.r, ...(word.readings ?? [])]).filter(isKanaReading).map(toHiragana))];
     if (!readings.length) continue;
     const level = rank.findIndex(level => word.levels.includes(level));
-    const candidate = { word: word.w, readings, meaning: word.ko, level: level < 0 ? rank.length : level };
+    const candidate = { word: word.w, readings, meaning: displayedMeaning(word), level: level < 0 ? rank.length : level };
     const group = grouped.get(word.w) ?? [];
     group.push(candidate);
     grouped.set(word.w, group);

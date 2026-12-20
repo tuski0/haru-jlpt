@@ -27,16 +27,26 @@ def check(original, root):
     archived=index(inactive['words'])
     ids=load(root/'id-map.json')
     aliases=ids['aliases']
+    bundle_reuses=ids['bundleReuses']
+    additions=ids['splitParents']
+    supplements=ids['supplements']
     slots=load(root/'legacy-batches.json')
     summary=load(root/'report.json')
     assert len(original)==8025 and len(active)==7961
-    assert len(archived)==64
+    assert len(archived)==67
     assert current['source']['attribution']==dataset['source']['attribution']==inactive['source']['attribution']
-    assert set(active).isdisjoint(archived) and set(active).union(archived)==set(original)
+    assert set(active).isdisjoint(archived) and set(active).union(archived)==set(original).union(additions)
     assert set(archived)==set(aliases).union(ids['retired'])
     assert set(archived).isdisjoint(aliases.values())
-    assert len(aliases)==63 and ids['retired']==['fedc0efe30dc1912']
-    assert all(original[i]==card for i,card in archived.items())
+    assert len(aliases)==66 and ids['retired']==['fedc0efe30dc1912']
+    assert all(original[i]==card for i,card in archived.items() if i not in bundle_reuses)
+    for wid,target in bundle_reuses.items():
+        assert archived[wid]['id']==original[wid]['id']
+        assert archived[wid]['w']==active[target]['w']
+        assert archived[wid]['order']==original[wid]['order']
+    for wid,parent in additions.items():
+        assert wid not in original and active[wid]['derivedFrom']==parent and not active[wid]['rows']
+        assert parent in active
     rows=set()
     for old,card in original.items():
         if old in ids['retired']:
@@ -45,9 +55,12 @@ def check(original, root):
         new=active[wid]
         assert set(card['rows'])<=set(new['rows'])
         assert set(card['levels'])<=set(new['levels'])
-        assert set(card['readings'])<=set(new['readings'])
+        if old not in bundle_reuses:
+            assert set(card['readings'])<=set(new['readings'])
         assert set(card['answers'])<=set(new['answers'])
-        if old in aliases:
+        if old in bundle_reuses:
+            assert all(new['order'][level]==order for level,order in card['order'].items())
+        elif old in aliases:
             expected=original[wid]
             assert expected['ko']==card['ko']
             if card['w']==expected['w']:
@@ -66,6 +79,7 @@ def check(original, root):
         assert all(re.fullmatch(r'[ぁ-ゖー]+',reading) for reading in card['readings'])
         assert card['ko'].strip() and ';' not in card['ko']
         assert re.search('[가-힣]',card['ko'])
+        assert not re.search(r'[;；、,/／|｜・()（）\[\]{} ]', card['w']), wid
         if wid in ids['readingOnly']:
             continue
         forms=card.get('spellings',[card['w']])
@@ -74,10 +88,12 @@ def check(original, root):
             assert form
             assert not re.search('[;~〜;、()（）×\\s]',form),(wid,form)
             assert u.normalize('NFC',form)==form
-        if ';' in card['w']:
-            assert set(v.strip('~〜 ') for v in card['w'].split(';'))<=set(forms)
+        if 'testSpellings' in card:
+            assert set(card['testSpellings']) <= set(forms)
+        if 'spellingsByReading' in card:
+            assert all(set(options) <= set(forms) for options in card['spellingsByReading'].values())
     assert rows==set(range(2,8132))-{3345}
-    assert len(set((x['w'],x['r']) for x in active.values()))==len(active)
+    assert len(set((x['w'],x.get('cardReading',x['r'])) for x in active.values()))==len(active)
     assert {w['r']:w['ko'] for w in active.values() if w['w']=='紅葉'}=={
         'こうよう':'단풍, 잎이 붉게 물듦','もみじ':'단풍, 단풍나무'}
     for a,b in [('仮定','家庭'),('泣く','鳴く'),('暖かい','温かい'),('計る','測る'),('混ざる','交ざる')]:
@@ -102,16 +118,19 @@ def check(original, root):
                     members.append(aliases[old])
             assert len(members)>0 and len(set(members))==len(members)
             deduped.extend(members)
+        assert all(i not in orig for i in supplements[L])
+        deduped.extend(supplements[L])
         assert deduped==sorted([i for i,v in active.items() if L in v['levels']],key=lambda i:active[i]['order'][L])
         counts[L]=len(deduped)
         assert summary['stats']['levels'][L]['active']==counts[L]
         if L=='N5':
             first=[active[i]['w'] for i in deduped if i not in ids['deferred']][:3]
             assert first==['会う','青','青い']
-    assert counts=={'N5':717,'N4':667,'N3':2134,'N2':1871,'N1':2686}
+    assert counts=={'N5':719,'N4':670,'N3':2134,'N2':1872,'N1':2686}
     assert sum(len(b) for b in slots.values())==273
-    assert set(x['from'] for x in summary['merges'])==set(aliases)
-    print(f'PASS: {len(original)} original IDs → {len(active)} active + {len(aliases)} direct aliases + {len(ids["retired"])} retired. {counts}; 273 original batches, no dropped readings, answer aliases, or provenance rows.')
+    assert set(x['from'] for x in summary['merges'])==set(aliases)-set(bundle_reuses)
+    assert load(root/'catalog-history.json') == {**ids,'baseline':{k:[i for b in v for i in b] for k,v in slots.items()}}
+    print(f'PASS: all {len(original)} original IDs and rows intact; {len(additions)} separate cards; {len(active)} active, {len(archived)} addressable historical cards. {counts}; 273 original batches preserve their indices.')
 
 if __name__=='__main__':
     source,out=map(Path,sys.argv[1:])
@@ -120,4 +139,4 @@ if __name__=='__main__':
         subprocess.run([sys.executable,str(Path(__file__).with_name('clean-vocabulary.py')),str(source),folder],check=True,stdout=subprocess.DEVNULL)
         for generated in Path(folder).glob('*.json'):
             assert generated.read_bytes()==(out/generated.name).read_bytes(),generated
-        print('PASS: generator reproduced all five files byte-for-byte.')
+        print('PASS: generator reproduced all six files byte-for-byte.')

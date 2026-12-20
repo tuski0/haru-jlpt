@@ -1,3 +1,4 @@
+import { displayedMeaning, displayedReading } from '../lib/vocabulary';
 import { useCorrectAdvance } from './use-correct-advance';
 import { useEffect, useMemo, useState } from 'react';
 import { advanceDailyNew, advanceReviewCard, beginDaily, beginExtraReview, DAILY_REVIEW_LIMIT, dailyPlan, dueReviews, gradeDaily, localDay, streakFromDays, type DailyAnswer, type DailyProgress } from '../lib/daily';
@@ -242,7 +243,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
   const index = newWord ? active.newIndex : active.reviewIndex;
   const count = newWord ? active.newIds.length : active.reviewIds.length;
   const hint = quiz && !feedback && questionHint(quiz, words).hint;
-  const feedbackAlt = quiz && feedback && (feedback.mode !== 'reading' || requiresKanjiSpelling(quiz) ? quiz.r : quiz.w);
+  const feedbackAlt = quiz && feedback && (feedback.mode !== 'reading' || requiresKanjiSpelling(quiz) ? displayedReading(quiz) : quiz.w);
   const cardReviews = active.reviewIndex - active.answers.length;
 
   if (showResult) return <section className="lesson-screen lesson-complete">
@@ -284,7 +285,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
         {label}
         {quiz ? <div className="lesson-prompt">
           {!feedback && <p className="lesson-instruction">{requiresKanjiSpelling(quiz) ? '한자가 들어가는 단어는 한자 표기로 답하세요.' : '뜻에 맞는 일본어 표기를 써 보세요.'}</p>}
-          <h1 className="app-kr-word">{quiz.ko}</h1>
+          <h1 className="app-kr-word">{displayedMeaning(quiz)}</h1>
           {hint && <p className="lesson-hint lesson-clue">힌트 · <strong>{hint}</strong></p>}
           {feedback && <KanjiDetails key={quiz.id} text={quiz.w} />}
         </div> : <p role="alert">이 학습에서 단어를 찾지 못했어요.</p>}

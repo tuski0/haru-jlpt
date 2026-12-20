@@ -2,7 +2,7 @@ import { useCorrectAdvance } from './use-correct-advance';
 import { useEffect } from 'react';
 import { requiresKanjiSpelling, type AnswerMode } from '../lib/japanese';
 import type { Grade } from '../lib/progress';
-import type { Word } from '../lib/vocabulary';
+import { displayedMeaning, displayedReading, type Word } from '../lib/vocabulary';
 import { QuizAnswerForm, useJapaneseQuizInput } from './japanese-quiz-input';
 import AnswerFeedback from './answer-feedback';
 import KanjiDetails from './kanji-details';
@@ -64,7 +64,7 @@ export default function RailBatchQuiz({ guided, title, word, feedback, index, co
   function next() { answer.reset(); onNext(); }
   useCorrectAdvance(feedback?.grade, Boolean(!busy && feedback?.grade.correct), next);
   if (!prompt) return null;
-  const feedbackAlt = requiresKanjiSpelling(prompt) || feedback?.mode !== 'reading' ? prompt.r : prompt.w;
+  const feedbackAlt = requiresKanjiSpelling(prompt) || feedback?.mode !== 'reading' ? displayedReading(prompt) : prompt.w;
 
   return <section className={['lesson-screen quiz-screen batch-quiz', answer.classNames].filter(Boolean).join(' ')} style={answer.style} aria-label={title}>
     <div className="lesson-top">
@@ -78,7 +78,7 @@ export default function RailBatchQuiz({ guided, title, word, feedback, index, co
       </div>
       <div className="lesson-prompt">
         {!feedback && <p className="lesson-instruction">{requiresKanjiSpelling(prompt) ? '한자가 들어가는 단어는 한자 표기로 답하세요.' : '뜻에 맞는 일본어 표기를 써 보세요.'}</p>}
-        <h1 className="app-kr-word">{prompt.ko}</h1>
+        <h1 className="app-kr-word">{displayedMeaning(prompt)}</h1>
         {!feedback && hint && <p className="lesson-hint lesson-clue">힌트 · <strong>{hint}</strong></p>}
         {feedback && (!guided || !!activeRound) && <KanjiDetails key={prompt.id} text={prompt.w} />}
       </div>

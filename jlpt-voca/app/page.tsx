@@ -269,7 +269,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   const mutation = useRef(false);
   const userId = session?.user.id;
   const levelWords = useMemo(() => wordsForLevel(data.words, level), [level]);
-  const dailyWords = useMemo(() => catalogDailyWords(levelWords, catalogHistory.deferred), [levelWords]);
+  const dailyWords = useMemo(() => catalogDailyWords(levelWords, catalogHistory.deferred, catalogHistory.splitParents), [levelWords]);
   const archiveForLevel = useMemo(() => archivedWords.filter(word => word.levels.includes(level)), [level]);
   const hints = useMemo(
     () => new Map(levelWords.map(word => [word.id, spellingQuestionHint(word, levelWords)])),

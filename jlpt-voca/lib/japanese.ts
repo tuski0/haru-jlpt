@@ -1,6 +1,6 @@
 import { toHiragana as romanToHiragana } from 'wanakana';
 import type { Grade } from './progress.ts';
-import { isCorrectAnswer, type Word } from './vocabulary.ts';
+import { isCorrectAnswer, writtenAnswerForms, type Word } from './vocabulary.ts';
 
 export type AnswerMode = 'spelling' | 'reading';
 export type KanaScript = 'hiragana' | 'katakana';
@@ -36,14 +36,14 @@ export function previewReading(raw: string): { kana: string; complete: boolean }
   // their valid prefix (e.g. "akes" must not be graded as "あけ").
   return { kana, complete: isKanaReading(kana) };
 }
-export const readingOptions = (word: Word) => (word.readings ?? []).filter(value => typeof value === 'string' && value.trim().length > 0);
+export const readingOptions = (word: Word) => (word.cardReading ? [word.cardReading] : word.readings ?? []).filter(value => typeof value === 'string' && value.trim().length > 0);
 export const requiresKanjiSpelling = (word: Word) => !word.readingOnly && /\p{Script=Han}/u.test(word.w);
 const answerSpellings = (word: Word) => {
-  const forms = word.spellings?.length ? word.spellings : [word.w];
-  return requiresKanjiSpelling(word) ? [...new Set([word.w, ...forms])].filter(form => /\p{Script=Han}/u.test(form)) : forms;
+  const forms = writtenAnswerForms(word);
+  return requiresKanjiSpelling(word) ? forms.filter(form => /\p{Script=Han}/u.test(form)) : forms;
 };
 // Accept a historical spelling without presenting it as another word to memorize.
-const shownSpelling = (word: Word) => word.sourceHeadword ? word.w : answerSpellings(word).join(' · ');
+const shownSpelling = (word: Word) => (word.sourceHeadword || word.cardReading) ? word.w.replace(/^[~〜]|[~〜]$/gu, '') : answerSpellings(word).join(' · ');
 export const expectedAnswer = (word: Word, mode: AnswerMode): string =>
   mode === 'reading' && !requiresKanjiSpelling(word) ? readingOptions(word).join(' · ') : shownSpelling(word);
 

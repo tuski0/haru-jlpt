@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
-import type { Word } from '../lib/vocabulary';
+import { displayedMeaning, displayedReading, type Word } from '../lib/vocabulary';
 import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
 
@@ -30,11 +30,11 @@ export default function VocabRecallCard({ word, label, reviewing = false, busy, 
         <div ref={scrollRegion} className="vocab-card-hints" role="region" aria-label="단어 힌트 내용" tabIndex={reading || meaning ? 0 : undefined}>
           <div aria-live="polite">
             <div id={panel + '-reading'} hidden={!reading}>
-              {reading && <p lang="ja" className="lesson-kana">{word.r}</p>}
+              {reading && <p lang="ja" className="lesson-kana">{displayedReading(word)}</p>}
             </div>
             <div id={panel + '-meaning'} hidden={!meaning}>
               {meaning && <>
-                <p className="lesson-meaning">{word.ko}</p>
+                <p className="lesson-meaning">{displayedMeaning(word)}</p>
                 {word.note && <p className="lesson-hint">{word.note}</p>}
               </>}
             </div>

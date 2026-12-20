@@ -129,18 +129,19 @@ def unique(items):
 def sorted_level(words, level):
     return sorted((w for w in words if level in w['levels']), key=lambda w:w['order'][level])
 
-def check(words):
+def check(words, supplements=None):
+    supplements=supplements or {}
     ids = [w['id'] for w in words]
     require(len(ids) == len(set(ids)), 'duplicate ID')
-    require(len(words) == len({(w['w'],w['r']) for w in words}), 'identical head/reading')
+    require(len(words) == len({(w['w'],w.get('cardReading',w['r'])) for w in words}), 'identical display head/reading')
     for w in words:
         key = w['id']
         require(re.fullmatch('[a-f0-9]{16}',key), key)
         require(set(w['levels']) == set(w['order']) and set(w['levels'])<=set(LEVELS), key)
-        require(set(w['order'].values())<=set(w['rows']), key)
+        require(all(order in w['rows'] or key in supplements.get(level, []) for level, order in w['order'].items()),key)
         require(w['r'] == ' · '.join(w['readings']), key)
         require(re.search('[가-힣]',w['ko']),key)
-        require(all(w[k] for k in ['w','r','ko','levels','answers','readings','rows','order']),key)
+        require(all(w[k] for k in ['w','r','ko','levels','answers','readings','order']) and (w['rows'] or w.get('derivedFrom')),key)
         for t in [w['w'],w['ko'],w['r'],*w['answers'],*w['readings'],*w.get('spellings',[])]:
             require(t and t == normalize('NFC',t.strip()) and not re.search('[\x00-\x1f\ufffd]',t), (key,t))
         for reading in w['readings']:
@@ -282,12 +283,85 @@ def build(source,output):
             for k in categories:
                 changes.setdefault(k,[]).append(w['id'])
         clean.append(w)
-    check(clean)
+    # A review rule owns one concrete bundle. Never infer synonyms by splitting a delimiter.
+    bundles = json.loads(Path(__file__).with_name('combined-headwords.json').read_text(encoding='utf8'))
+    working = {w['id']:w for w in clean}
+    require({w['id'] for w in clean if ';' in w['w']}=={b['id'] for b in bundles}, 'unreviewed bundled display')
+    require(len(bundles)==len({b['id'] for b in bundles}), 'duplicate bundled display rule')
+    supplements = {level:[] for level in LEVELS}
+    additional_parents = {}
+    next_order = {level:max(w['order'][level] for w in sorted_level(clean,level))+1 for level in LEVELS}
+    reused_sources = {}
+    archived_reuse = []
+    for rule in bundles:
+        original = working[rule['id']]
+        require(original['w']==rule['old'], ('bundled display drift',original['id']))
+        selected = working[rule.get('reuse', original['id'])]
+        available_forms=original['spellings']
+        require(rule['head'].strip('~〜') in available_forms or rule.get('reuse') and rule['head']==selected['w'] or original['id'] in {'9812bcb7efd359dd','408c10c3a2676e07'}, ('unreviewed head',rule['id']))
+        require(rule['reading'] in original['readings'], ('unreviewed reading',rule['id']))
+        ranked = unique([rule['head'].strip('~〜'), *available_forms])
+        selected.update(w=rule['head'], spellings=ranked, note=rule['note'], cardReading=rule['reading'])
+        if 'prompt' in rule:
+            selected['studyMeaning']=rule['prompt']
+        if 'accepted' in rule:
+            require(set(rule['accepted'])<=set(ranked), ('unreviewed answer',rule['id']))
+            selected['testSpellings']=rule['accepted']
+        if 'byReading' in rule:
+            require(set(rule['byReading'])<=set(original['readings']), ('unreviewed candidate reading',rule['id']))
+            require(all(forms and set(forms)<=set(ranked) for forms in rule['byReading'].values()), ('unreviewed candidate form',rule['id']))
+            selected['spellingsByReading']=rule['byReading']
+        if 'reuse' in rule:
+            for level in original['levels']:
+                require(level not in selected['levels'], ('a reuse cannot shift an existing batch position',rule['id']))
+                selected['levels'].append(level)
+                selected['order'][level]=original['order'][level]
+            selected['rows']=sorted(set(selected['rows']+original['rows']))
+            selected['answers']=unique(selected['answers']+original['answers'])
+            # Old saves can still address the old ID with a single headword,
+            # even before progress aliasing copies the learned flag forward.
+            legacy = deepcopy(selected)
+            source_original = by_id[rule['id']]
+            legacy.update(id=source_original['id'],levels=source_original['levels'],rows=source_original['rows'],order=source_original['order'])
+            archived_reuse.append(legacy)
+            reused_sources[rule['id']] = selected['id']
+            aliases[rule['id']] = selected['id']
+            removed.add(rule['id'])
+            del working[rule['id']]
+        for entry in rule.get('split',[]):
+            wid = sha256(f"haru-orthography-v1:{original['id']}:{entry['w']}:{entry['r']}".encode()).hexdigest()[:16]
+            require(wid not in by_id and wid not in working, ('split ID collision',wid))
+            w={'id':wid,'w':entry['w'],'r':entry['r'],'readings':[entry['r']],'ko':entry['ko'],'answers':[entry['ko']],
+               'levels':original['levels'][:],'rows':[],'order':{},'note':entry['note'],'derivedFrom':original['id']}
+            working[wid]=w
+            additional_parents[wid]=original['id']
+            for level in w['levels']:
+                w['order'][level]=next_order[level]; next_order[level]+=1
+                supplements[level].append(wid)
+        for wid in rule.get('also',[]):
+            w=working[wid]
+            for level in original['levels']:
+                require(level not in w['levels'], ('reused word already in grade',wid,level))
+                w['levels'].append(level); w['order'][level]=next_order[level]; next_order[level]+=1
+                supplements[level].append(wid)
+        changes.setdefault('singleHeadword',[]).append(original['id'])
+    # Two distinct Japanese words were taught as one gloss in the N4 source.
+    # Reuse the old N3 IDs above, keeping both the source gloss and a clear prompt.
+    working['011ed410bfb7910a']['studyMeaning']='견고하다, 단단하게 지키다 (예: 방어)'
+    working['42e9f9516a244696']['studyMeaning']='물체가 딱딱하다 (예: 돌)'
+    working['0d1b7ba1f39da5fe']['studyMeaning']='카펫 (가타카나 외래어)'
+    archive.extend(archived_reuse)
+    clean=list(working.values())
+    mapping['supplements']=supplements
+    mapping['bundleReuses']=reused_sources
+    mapping['splitParents']=additional_parents
+    check(clean,supplements)
+    require(all(not re.search(r'[;；、,/／|｜・()（）\[\]{} ]',w['w']) for w in clean), 'multiple visible headwords')
     require(set(audit_by_id)==set(changes.get('fullReview',[])), 'audit metadata unmatched')
     require(set(reviewed_forms_by_id)==set(changes.get('reviewedSpellings',[])), 'spelling audit metadata unmatched')
     require(set(preferred)==set(changes.get('preferredSpelling',[])), 'preferred spelling ID missing')
     live = {w['id']:w for w in clean}
-    require(removed.isdisjoint(live) and set(live)|removed==set(by_id), 'partial ID coverage')
+    require(removed.isdisjoint(live) and set(live)|removed==set(by_id)|set(additional_parents), 'partial ID coverage')
     require(set(aliases.values())<=set(live) and not set(aliases)&set(mapping['retired']), 'invalid alias')
     require(sorted(i for w in clean for i in w['rows'])==[i for i in range(2,8132) if i not in RETIRED], 'source rows')
     for w in baseline:
@@ -295,7 +369,8 @@ def build(source,output):
             continue
         dest=live[aliases.get(w['id'],w['id'])]
         require(set(w['levels'])<=set(dest['levels']),w['id'])
-        require(set(w['readings'])<=set(dest['readings']),w['id'])
+        if w['id'] not in reused_sources:
+            require(set(w['readings'])<=set(dest['readings']),w['id'])
         require(set(w['answers'])<=set(dest['answers']),w['id'])
         if w['id'] in live:
             require(all(dest['order'][l]==n for l,n in w['order'].items()),w['id'])
@@ -319,9 +394,9 @@ def build(source,output):
                 return []
             return [aliases.get(id,id)]
         migrated=[[c for old_id in batch for c in migrate(old_id)] for batch in batches[level]]
-        require([c for batch in migrated for c in batch]==new, 'batch identity '+level)
+        require([c for batch in migrated for c in batch]+supplements[level]==new, 'batch identity '+level)
         counts[level]={'before':n,'active':len(new),'reduction':n-len(new),
-                       'legacyBatches':len(migrated),'shortenedBatches':{
+                       'supplementalCards':len(supplements[level]), 'legacyBatches':len(migrated),'shortenedBatches':{
                            str(idx+1):len(batch) for idx,batch in enumerate(migrated)
                            if len(batch)<len(batches[level][idx])}}
     stats = {
@@ -342,8 +417,8 @@ def build(source,output):
     copy['source']['curationNote']='Curated for personal study: reviewed variants combined, source IDs and levels preserved via alias/archive records, Korean glosses clarified, answer forms separated from display notation. This is not an official JLPT list or a full expert translation review.'
     (output/'jlpt-words.json').write_text(deck(copy,clean),encoding='utf-8')
     (output/'archive.json').write_text(deck(data,archive),encoding='utf-8')
-    for name, contents in [('legacy-batches',batches),('id-map',mapping),('report',report)]:
-        text=encode(contents) if name=='legacy-batches' else json.dumps(contents,ensure_ascii=False,indent=2)
+    for name, contents in [('legacy-batches',batches),('id-map',mapping),('report',report),('catalog-history',{**mapping,'baseline':{k:[i for b in v for i in b] for k,v in batches.items()}})]:
+        text=encode(contents) if name in {'legacy-batches','catalog-history'} else json.dumps(contents,ensure_ascii=False,indent=2)
         (output/(name+'.json')).write_text(text+'\n',encoding='utf-8')
     print(json.dumps(stats,ensure_ascii=False,indent=2))
 

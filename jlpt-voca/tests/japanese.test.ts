@@ -159,3 +159,30 @@ test('learning forms accept per-word aliases without leaking them in quiz feedba
   assert.equal(gradeJapanese(words.find(w => w.w === '刷る')!, 'する').correct, false);
   assert.equal(gradeJapanese(words.find(w => w.w === '為る')!, '刷る').correct, false);
 });
+
+
+test('strict spelling distinguishes split prompts while still accepting true spelling variants', () => {
+  const get=(written:string, reading:string)=>words.find(w=>w.w===written&&(w.cardReading??w.r)===reading)!;
+  for (const [word,right,wrong] of [
+    [get('足','あし'),'足','脚'], [get('脚','あし'),'脚','足'],
+    [get('回る','まわる'),'回る','回す'], [get('回す','まわす'),'回す','回る'],
+    [get('四角','しかく'),'四角','四角い'], [get('四角い','しかくい'),'四角い','四角'],
+    [get('固い','かたい'),'固い','硬い'], [get('初め','はじめ'),'初め','始め'],
+    [get('キログラム','きろぐらむ'),'キログラム','キロ'], [get('キロメートル','きろめーとる'),'キロメートル','キロ'],
+    [get('絨毯','じゅうたん'),'絨毯','カーペット'],
+  ] as const) {
+    assert.equal(gradeJapanese(word,right).correct,true,right);
+    assert.equal(gradeJapanese(word,wrong).correct,false,wrong);
+    if (/\p{Script=Han}/u.test(right)) assert.equal(gradeJapanese(word,word.cardReading??word.r).correct,false);
+  }
+  for (const [written,reading,alternate] of [['川','かわ','河'],['丸い','まるい','円い'],['高校','こうこう','高等学校'],
+      ['コンピューター','こんぴゅーたー','コンピュータ'],['朝ごはん','あさごはん','朝御飯']] as const) {
+    assert.deepEqual(gradeJapanese(get(written,reading),alternate),{correct:true,answer:written});
+  }
+  const index=buildSpellingIndex(words);
+  for (const [reading,right,wrong] of [['まわる','回る','回す'],['まわす','回す','回る'],
+      ['きろ','キロ','キログラム'],['こうこう','高校','高等学校'],['かーぺっと','カーペット','絨毯']] as const) {
+    assert.ok(lookupSpellings(index,reading).includes(right),right);
+    assert.ok(!lookupSpellings(index,reading).includes(wrong),wrong);
+  }
+});

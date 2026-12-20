@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Quiz, TestResult } from '../lib/progress';
 import { useStudySettings } from './study-settings';
-import type { Level, Word } from '../lib/vocabulary';
+import { displayedMeaning, displayedReading, type Level, type Word } from '../lib/vocabulary';
 import { Meter, RailIcon } from './rail-design';
 import { StationHeading, StationSign } from './station-heading';
 
@@ -87,8 +87,8 @@ export default function RailTest({ level, pools, today, words, saved, awaitingEx
           <ul>{misses.map(id => {
             const word = words.get(id)!;
             return <li className="shelf-row shelf-word" key={id}>
-              <div><strong lang="ja">{word.w}</strong>{word.r !== word.w && <small lang="ja">{word.r}</small>}</div>
-              <span>{word.ko}</span>
+              <div><strong lang="ja">{word.w}</strong>{displayedReading(word) !== word.w && <small lang="ja">{displayedReading(word)}</small>}</div>
+              <span>{displayedMeaning(word)}</span>
             </li>;
           })}</ul>
         </details>

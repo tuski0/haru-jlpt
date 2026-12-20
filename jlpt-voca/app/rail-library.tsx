@@ -1,8 +1,9 @@
 'use client';
 
+
 import { useMemo, useRef, useState } from 'react';
 import { dailyStreak, localDay, MASTERY_STEP, type DailyProgress } from '../lib/daily';
-import type { Level, Word } from '../lib/vocabulary';
+import { buildWordSearchForms, displayedMeaning, displayedReading, type Level, type Word } from '../lib/vocabulary';
 import { previewReading, isKanaReading } from '../lib/japanese';
 import { buildSpellingIndex, lookupSpellings } from '../lib/spelling-candidates';
 import { useStudySettings } from './study-settings';
@@ -29,6 +30,7 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
   const { prefs } = useStudySettings();
   const field = useRef<HTMLInputElement>(null);
   const index = useMemo(() => buildSpellingIndex(words), [words]);
+  const searchForms = useMemo(() => buildWordSearchForms(words), [words]);
   const draft = prefs.romaji && !composing && !selected && /[a-z]/i.test(query.normalize('NFKC')) ? previewReading(query) : undefined;
   const reading = draft?.complete ? draft.kana : !draft && !composing && isKanaReading(query) ? query : '';
   const candidates = prefs.romaji && !selected && reading ? lookupSpellings(index, reading).filter(form => form !== query && form !== reading) : [];
@@ -46,12 +48,12 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
     const card = progress.daily?.cards[word.id];
     if (filter === 'learned' && !card && !progress.learned[word.id]) return false;
     if (filter === 'difficult' && !card?.marked && !progress.difficult[word.id]) return false;
-    return !needle || [word.w, word.r, word.ko, ...(word.spellings ?? []), ...(word.readings ?? [])]
+    return !needle || searchForms(word)
       .some(field => {
         const normalized = normalizeSearch(field);
         return normalized.includes(needle) || Boolean(kanaNeedle && normalized.includes(kanaNeedle));
       });
-  }), [filter, needle, kanaNeedle, progress, words]);
+  }), [filter, needle, kanaNeedle, progress, searchForms, words]);
 
   const pages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages - 1);
@@ -106,12 +108,12 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
       </div>
       {results.length ? <ul className="new-shelf-list" aria-label="단어 목록">
         {results.slice(startIndex, startIndex + PAGE_SIZE).map(word => <li className="shelf-row shelf-word" key={word.id}>
-          <div><strong lang="ja">{word.w}</strong>{word.r !== word.w && <small lang="ja">{word.r}</small>}
+          <div><strong lang="ja">{word.w}</strong>{displayedReading(word) !== word.w && <small lang="ja">{displayedReading(word)}</small>}
             {(progress.difficult[word.id] || progress.daily?.cards[word.id]?.marked) && <em className="shelf-word-flag">어려운 단어</em>}</div>
           {hideMeanings ? <button className="meaning-mask" type="button" aria-expanded={revealed === word.id}
-            aria-label={revealed === word.id ? word.ko + ' · 다시 가리기' : word.w + ' 뜻 보기'}
-            onClick={() => setRevealed(revealed === word.id ? undefined : word.id)}>{revealed === word.id ? word.ko : '뜻 보기'}</button>
-            : <span>{word.ko}</span>}
+            aria-label={revealed === word.id ? displayedMeaning(word) + ' · 다시 가리기' : word.w + ' 뜻 보기'}
+            onClick={() => setRevealed(revealed === word.id ? undefined : word.id)}>{revealed === word.id ? displayedMeaning(word) : '뜻 보기'}</button>
+            : <span>{displayedMeaning(word)}</span>}
         </li>)}
       </ul> : <p className="shelf-empty">{needle ? '검색 결과가 없어요. 다른 단어나 읽기로 찾아보세요.' : '이 조건에 해당하는 단어가 아직 없어요.'}</p>}
       {needle && results.length === 1 && <WordIssueLink word={results[0]} />}

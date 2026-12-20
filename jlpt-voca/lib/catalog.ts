@@ -7,16 +7,32 @@ export type CatalogMap = {
   deferred: string[];
   readingOnly?: string[];
   baseline: Record<Level, string[]>;
+  supplements?: Record<Level, string[]>;
+  splitParents?: Record<string, string>;
 };
 
 const size = 30;
 
-export function catalogDailyWords(levelWords: Word[], deferred: readonly string[]): Word[] {
+export function catalogDailyWords(levelWords: Word[], deferred: readonly string[], splitParents?: Readonly<Record<string, string>>): Word[] {
+  const byParent = new Map<string, Word[]>();
+  const placed = new Set<string>();
+  for (const word of levelWords) {
+    const parent = splitParents?.[word.id];
+    if (!parent || !levelWords.some(item => item.id === parent)) continue;
+    const siblings = byParent.get(parent) ?? [];
+    siblings.push(word);
+    byParent.set(parent, siblings);
+    placed.add(word.id);
+  }
+  // Daily schedules store explicit IDs, so only a future schedule sees this
+  // new order. Keep the positional 30-card batches separately unchanged.
+  const ordered = placed.size ? levelWords.filter(word => !placed.has(word.id))
+    .flatMap(word => [word, ...(byParent.get(word.id) ?? [])]) : levelWords;
   const later = new Set(deferred);
-  if (!levelWords.some(word => later.has(word.id))) return levelWords;
+  if (!ordered.some(word => later.has(word.id))) return ordered;
   // Move starter interjections behind the first 30 concrete cards, not out of the course.
-  const pinned = levelWords.filter(word => !later.has(word.id));
-  const postponed = levelWords.filter(word => later.has(word.id));
+  const pinned = ordered.filter(word => !later.has(word.id));
+  const postponed = ordered.filter(word => later.has(word.id));
   return [...pinned.slice(0, size), ...postponed, ...pinned.slice(size)];
 }
 
@@ -24,6 +40,13 @@ export function catalogBatchIds(map: CatalogMap, level: Level, batch: number, av
   if (!Number.isInteger(batch) || batch < 0) return [];
   const base = map.baseline[level];
   if (legacy) return base.slice(batch * size, (batch + 1) * size);
+  // Append new senses after the original index-based batches. Putting them
+  // inside an old batch would move the cursor of a learner who has it open.
+  const extraOffset = batch - Math.ceil(base.length / size);
+  if (extraOffset >= 0) {
+    return (map.supplements?.[level] ?? []).filter(id => available.has(id))
+      .slice(extraOffset * size, (extraOffset + 1) * size);
+  }
   const originalSlots = new Set(base);
   const seen = new Set<string>();
   const deferred = new Set(map.deferred);

@@ -3,7 +3,7 @@
     "baselineSha256": "86d8dd879b8cbbe7c1038ce3541de8fbd661f3657c7ca8cd84c67851aadea4aa",
     "total": 8025,
     "active": 7961,
-    "aliases": 63,
+    "aliases": 66,
     "combinedRetired": 1,
     "spellingMerges": 47,
     "readingMerges": 16,
@@ -13,8 +13,9 @@
     "levels": {
       "N5": {
         "before": 718,
-        "active": 717,
-        "reduction": 1,
+        "active": 719,
+        "reduction": -1,
+        "supplementalCards": 2,
         "legacyBatches": 24,
         "shortenedBatches": {
           "8": 29
@@ -22,8 +23,9 @@
       },
       "N4": {
         "before": 668,
-        "active": 667,
-        "reduction": 1,
+        "active": 670,
+        "reduction": -2,
+        "supplementalCards": 3,
         "legacyBatches": 23,
         "shortenedBatches": {
           "1": 29
@@ -33,6 +35,7 @@
         "before": 2139,
         "active": 2134,
         "reduction": 5,
+        "supplementalCards": 0,
         "legacyBatches": 72,
         "shortenedBatches": {
           "13": 29,
@@ -44,8 +47,9 @@
       },
       "N2": {
         "before": 1905,
-        "active": 1871,
-        "reduction": 34,
+        "active": 1872,
+        "reduction": 33,
+        "supplementalCards": 1,
         "legacyBatches": 64,
         "shortenedBatches": {
           "2": 29,
@@ -79,6 +83,7 @@
         "before": 2699,
         "active": 2686,
         "reduction": 13,
+        "supplementalCards": 0,
         "legacyBatches": 90,
         "shortenedBatches": {
           "10": 29,
@@ -97,7 +102,7 @@
       }
     },
     "oldExactHeadReadingDuplicates": 0,
-    "optionalSpellings": 575,
+    "optionalSpellings": 574,
     "changes": {
       "koreanSeparator": 1260,
       "answerForms": 294,
@@ -111,7 +116,8 @@
       "beginnerReview": 20,
       "flashcardOnly": 1,
       "japaneseSeparator": 1,
-      "deferred": 1
+      "deferred": 1,
+      "singleHeadword": 28
     }
   },
   "merges": [
@@ -3322,6 +3328,36 @@
     ],
     "deferred": [
       "9ee0cc3904ae02f4"
+    ],
+    "singleHeadword": [
+      "43fcab99db4da473",
+      "4d13a19f554ed6b4",
+      "31b9927f90a409c7",
+      "5871a4d65bccab4d",
+      "4b69608e4d18fed8",
+      "1a5db6547e946c73",
+      "9c1c4b5ac31af3e4",
+      "6fa650022a9bdc85",
+      "48921b5397583d76",
+      "87583cf1f82cef0d",
+      "b7c2ba092895a07d",
+      "253eca81b825e28e",
+      "477a70d41f702d34",
+      "d474d5bb38c9f415",
+      "fb92754fa03e49ec",
+      "d0d2229b0b2ae7b6",
+      "9812bcb7efd359dd",
+      "408c10c3a2676e07",
+      "cb4eddeac3c8cc9f",
+      "4cdde65026e4cd59",
+      "6d0c32bf4131d05e",
+      "71ead91e1d78bda3",
+      "f0261fb963689c5b",
+      "9f1749b4906f65ad",
+      "72a487b20e9fc328",
+      "7fc419556c940153",
+      "29493f18d407df55",
+      "558bf13f9b227d46"
     ]
   },
   "retired": {
