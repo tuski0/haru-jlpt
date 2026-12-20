@@ -42,14 +42,16 @@ const answerSpellings = (word: Word) => {
   const forms = word.spellings?.length ? word.spellings : [word.w];
   return requiresKanjiSpelling(word) ? [...new Set([word.w, ...forms])].filter(form => /\p{Script=Han}/u.test(form)) : forms;
 };
+// Accept a historical spelling without presenting it as another word to memorize.
+const shownSpelling = (word: Word) => word.sourceHeadword ? word.w : answerSpellings(word).join(' · ');
 export const expectedAnswer = (word: Word, mode: AnswerMode): string =>
-  mode === 'reading' && !requiresKanjiSpelling(word) ? readingOptions(word).join(' · ') : answerSpellings(word).join(' · ');
+  mode === 'reading' && !requiresKanjiSpelling(word) ? readingOptions(word).join(' · ') : shownSpelling(word);
 
 export function gradeJapanese(word: Word, input: string, mode: AnswerMode = 'spelling', romaji = true): Grade {
   const strict = requiresKanjiSpelling(word);
   if (mode === 'spelling' || strict) return {
     correct: strict ? answerSpellings(word).some(form => form.trim().normalize('NFC') === input.trim().normalize('NFC')) : isCorrectAnswer(input, word),
-    answer: answerSpellings(word).join(' · '),
+    answer: shownSpelling(word),
   };
   const draft = romaji ? previewReading(input) : { kana: input, complete: isKanaReading(input) };
   const reading = normalizedReading(draft.kana);

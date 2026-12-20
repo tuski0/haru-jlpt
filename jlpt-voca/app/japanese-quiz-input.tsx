@@ -8,7 +8,6 @@ import KanaPad from './kana-pad';
 import { RailIcon } from './rail-design';
 import { useStudySettings } from './study-settings';
 import { useQuizKeyboard } from './use-quiz-keyboard';
-import './kana-pad.css';
 
 const latin = /[a-z]/i;
 const hasLatin = (value: string) => latin.test(value.normalize('NFKC'));

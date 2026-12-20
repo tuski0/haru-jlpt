@@ -16,7 +16,6 @@ import { kanjiKeys, loadKanjiMarks, writeKanjiMark } from '../lib/joyo-storage';
 import { fetchDiagrams, jsonResource, StrokeOrder } from './kanji-details';
 import { useStudySettings } from './study-settings';
 import { RailIcon } from './rail-design';
-import './rail-kanji.css';
 
 const fetchReadings = jsonResource<KanjiReadings>('/joyo-readings.json');
 const fetchOfficial = jsonResource<KanjiReadings>('/joyo-official-readings.json');

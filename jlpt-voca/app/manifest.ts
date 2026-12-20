@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    background_color: '#f8f7fb',
-    theme_color: '#5140a7',
+    background_color: '#f2f3f9',
+    theme_color: '#f2f3f9',
     icons: [
       { src: '/icons/haru-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/icons/haru-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

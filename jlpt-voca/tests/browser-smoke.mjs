@@ -98,6 +98,16 @@ try {
     return true;
   })()`));
   const lessonCount = text => until(`Expected study progress ${text}`, () => evaluate(`document.querySelector('.lesson-top strong')?.innerText === ${JSON.stringify(text)}`));
+  async function hints(reading, meaning) {
+    const snapshot = await evaluate(`(() => {
+      const buttons = [...document.querySelectorAll('.card-hint-actions button')];
+      return buttons.map(button => {
+        const panel = document.getElementById(button.getAttribute('aria-controls'));
+        return [button.getAttribute('aria-expanded') === 'true', Boolean(panel && !panel.hidden), Boolean(panel?.textContent.trim())];
+      });
+    })()`);
+    assert.deepEqual(snapshot, [reading, meaning].map(open => [open, open, open]));
+  }
   const level = async target => {
     await click('목표 급수');
     await until('Target grade button is missing', () => evaluate(`(() => {
@@ -398,7 +408,7 @@ try {
   await click('학습 시작');
   await lessonCount('1 / 50');
   assert.equal(await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N3')).state.daily.session.newIds.length"), 50);
-  await click('읽기·뜻 보기'); await click('기억했어요');
+  await click('기억했어요');
   await lessonCount('2 / 50');
   await evaluate("document.querySelector('.lesson-close').click()");
   await body('이어서 학습');
@@ -428,7 +438,7 @@ try {
   await lessonCount('1 / 10');
   await verifyResponsiveAction('.lesson-actions .app-primary');
   assert.equal(await evaluate("document.querySelector('.rail-nav')"), null);
-  assert.equal(await evaluate("document.querySelectorAll('.lesson-actions button').length"), 1);
+  assert.equal(await evaluate("document.querySelectorAll('.recall-actions button:not(:disabled)').length"), 2);
   const dataset = JSON.parse(await readFile(join(workdir, 'jlpt-words.json'), 'utf8')).words;
   const byId = new Map(dataset.map(word => [word.id, word]));
   const readSaved = () => evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N5')).state");
@@ -453,8 +463,16 @@ try {
       await body('복습 대기 1개');
     }
     assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
-    await click('읽기·뜻 보기');
-    await body(word.ko);
+    await hints(false, false);
+    if (i === 0) {
+      await click('읽기 보기'); await hints(true, false);
+      assert.equal(await evaluate("document.querySelector('.lesson-kana').textContent"), word.r);
+      await click('읽기 접기'); await hints(false, false);
+      await click('뜻 보기'); await hints(false, true);
+      assert.equal(await evaluate("document.querySelector('.lesson-meaning').textContent"), word.ko);
+      await click('읽기 보기'); await hints(true, true);
+      await click('뜻 접기'); await hints(true, false);
+    }
     await body(hard);
     if (i === 0) {
       await verifyResponsiveAction('.recall-actions .app-secondary');
@@ -838,7 +856,13 @@ try {
   const n4BatchLength = 29;
   for (let i = 0; i < n4BatchLength; i++) {
     await body(`${i + 1} / ${n4BatchLength}`);
-    await click('읽기·뜻 보기');
+    await hints(false, false);
+    if (i === 0) {
+      await click('뜻 보기'); await hints(false, true);
+      await evaluate("document.querySelector('.lesson-close').click()");
+      await enterBatch(); await body('단어장 · 새 단어 카드'); await hints(false, false);
+      await click('읽기 보기'); await hints(true, false);
+    }
     await click(i === 0 ? hard : easy);
   }
   await body('30개 묶음 입력 테스트');
@@ -868,7 +892,7 @@ try {
   assert.ok(pendingN4.newIds.every(id => !savedN4.learned[id]));
   for (let i = 0; i < pendingN4.newIds.length; i++) {
     await lessonCount(`${i + 1} / 10`);
-    await click('읽기·뜻 보기'); await click('기억했어요');
+    await click('기억했어요');
   }
   await body('오늘 배운 단어 테스트');
   // No card or miss repeated in a review round; the ordered spelling test opens directly.
@@ -904,10 +928,10 @@ try {
   await typeText('rail-answer', candidate.w);
   await click('정답 확인'); await body('정답이에요!'); await body('모두 기억했어요!');
   await click('테스트 메뉴로'); await click('학습'); await click('학습 시작');
-  for (let i=0; i<10; i++) { await click('읽기·뜻 보기'); await click('기억했어요'); }
+  for (let i=0; i<10; i++) { await click('기억했어요'); }
   await body('복습 카드'); await body(symbol.w);
   assert.equal(await evaluate("document.querySelector('#rail-answer')"), null);
-  await click('읽기·뜻 보기'); await body('ばつ'); await click('기억했어요');
+  await click('읽기 보기'); await hints(true, false); await body('ばつ'); await click('기억했어요');
   await body('오늘 배운 단어 테스트');
   assert.ok(!(await n2()).courses.daily.quiz.ids.includes(symbol.id));
 

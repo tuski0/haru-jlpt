@@ -9,6 +9,7 @@ import { QuizAnswerForm, useJapaneseQuizInput } from './japanese-quiz-input';
 import AnswerFeedback from './answer-feedback';
 import KanjiDetails from './kanji-details';
 import RecallActions from './recall-actions';
+import VocabCardPrompt from './vocab-card-prompt';
 import RailLandscape, { trainRoute } from './rail-landscape';
 import styles from './rail-home.module.css';
 import { offset } from '../lib/spacing';
@@ -72,7 +73,6 @@ function RouteStamp({ complete = false }: { complete?: boolean }) {
 export default function RailDaily({ level, words, archivedWords, progress, busy, canReview, mutate, checkAnswer, onFocus, studyDays, day, onTodayTest, onCourse, resumeExplanation, clearResume }: DailyProps) {
   const [open, setOpen] = useState(false);
   const [showMisses, setShowMisses] = useState(false);
-  const [revealed, setRevealed] = useState(false);
   const [shortFeedback, setFeedback] = useState<DailyAnswer>();
   const { prefs } = useStudySettings();
   const active = progress.daily?.session;
@@ -135,7 +135,6 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
       : beginDaily(progress, words, localDay(), prefs.dailySize))) {
       setFeedback(undefined);
       answerInput.reset();
-      setRevealed(false);
       setOpen(true);
       onFocus(true);
       window.scrollTo(0, 0);
@@ -150,7 +149,6 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
       finished = Boolean(next.daily?.session?.finished && !next.daily.session.extra);
       return next;
     })) {
-      setRevealed(false);
       if (finished) onCourse();
     }
   }
@@ -245,7 +243,6 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
   const index = newWord ? active.newIndex : active.reviewIndex;
   const count = newWord ? active.newIds.length : active.reviewIds.length;
   const hint = quiz && !feedback && questionHint(quiz, words).hint;
-  const wordClass = card && Array.from(card.w).length > 6 ? 'app-jp-word long-word' : 'app-jp-word';
   const feedbackAlt = quiz && feedback && (feedback.mode !== 'reading' || requiresKanjiSpelling(quiz) ? quiz.r : quiz.w);
   const cardReviews = active.reviewIndex - active.answers.length;
 
@@ -283,15 +280,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
         <div className={quiz ? 'lesson-type is-quiz' : 'lesson-type'}><RailIcon name={quiz ? 'quiz' : 'card'} /> {quiz ? '복습 퀴즈' : newWord ? '새 단어 카드' : '복습 카드'}</div>
         {newWord && !!active.reviewIds.length && <span className="queued-count">복습 대기 {active.reviewIds.length}개</span>}
       </div>
-      {card ? <div className="lesson-prompt">
-        <h1 lang="ja" className={wordClass}>{card.w}</h1>
-        {revealed ? <div className="lesson-reading-result" aria-live="polite">
-          {card.r !== card.w && <p className="lesson-kana" lang="ja">{card.r}</p>}
-          <p className="lesson-meaning">{card.ko}</p>
-          {card.note && <p className="lesson-hint">{card.note}</p>}
-          {!newWord && <KanjiDetails key={card.id} text={card.w} />}
-        </div> : <p className="lesson-hint">읽기와 뜻을 먼저 떠올려 보세요.</p>}
-      </div> : quiz ? <div className="lesson-prompt">
+      {card ? <VocabCardPrompt key={`${newWord ? 'new' : 'review'}:${index}:${card.id}`} word={card} reviewing={!newWord} /> : quiz ? <div className="lesson-prompt">
         {!feedback && <p className="lesson-instruction">{requiresKanjiSpelling(quiz) ? '한자가 들어가는 단어는 한자 표기로 답하세요.' : '뜻에 맞는 일본어 표기를 써 보세요.'}</p>}
         <h1 className="app-kr-word">{quiz.ko}</h1>
         {hint && <p className="lesson-hint lesson-clue">힌트 · <strong>{hint}</strong></p>}
@@ -299,9 +288,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
       </div> : <p role="alert">이 학습에서 단어를 찾지 못했어요.</p>}
     </div>
     <div className={feedback ? `lesson-dock dock-feedback ${feedback.correct ? 'answer-right' : 'answer-wrong'}` : 'lesson-dock'}>
-      {card ? !revealed ? <div className="lesson-actions">
-        <button className="app-primary" onClick={() => setRevealed(true)}>읽기·뜻 보기 <RailIcon name="arrow" /></button>
-      </div> : <RecallActions busy={busy} onRate={advance} /> : quiz ? feedback ? <>
+      {card ? <RecallActions busy={busy} onRate={advance} /> : quiz ? feedback ? <>
         <AnswerFeedback word={quiz} grade={feedback} input={feedback.input} alternate={feedbackAlt} />
         <div className="lesson-actions"><button type="button" autoFocus className="app-primary" disabled={busy} onClick={() => void nextFeedback()}>다음 <RailIcon name="arrow" /></button></div>
       </> : <QuizAnswerForm answer={answerInput} onGrade={() => { void grade(); }} onSkip={() => { void grade(true); }} /> : <div className="lesson-actions">{onTodayTest && <button className="app-secondary" type="button" onClick={() => { leave(); onTodayTest(); }}>오늘 배운 단어 테스트</button>}<button className="app-primary" onClick={leave}>학습으로 돌아가기</button></div>}

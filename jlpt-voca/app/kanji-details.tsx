@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useId, useMemo, useState } from 'react';
-import './kanji-details.css';
 
 type Reading = { on?: string[]; kun?: string[] };
 type Stroke = { paths: string[]; labels: [number, number][] };

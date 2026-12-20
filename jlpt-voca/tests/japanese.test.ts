@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { editKana, gradeJapanese, isAnswerMode, previewReading, toHiragana, toKatakana } from '../lib/japanese.ts';
+import { editKana, expectedAnswer, gradeJapanese, isAnswerMode, previewReading, toHiragana, toKatakana } from '../lib/japanese.ts';
 import { missReason, vocabularyIssueUrl } from '../lib/answer-explanation.ts';
 import { flickDirection, flickGlyph } from '../lib/flick.ts';
 import { buildSpellingIndex, lookupSpellings } from '../lib/spelling-candidates.ts';
@@ -133,4 +133,29 @@ test('every reviewed okurigana variant is accepted in strict grading and findabl
       assert.ok(w.readings?.some(reading => lookupSpellings(index, reading).includes(form)), form);
     }
   }
+});
+
+
+test('learning forms accept per-word aliases without leaking them in quiz feedback', () => {
+  const updates: { id: string; old: string; new: string }[] = JSON.parse(readFileSync(new URL('../scripts/preferred-spellings.json',import.meta.url),'utf8'));
+  const index = buildSpellingIndex(words);
+  for (const patch of updates) {
+    const word = words.find(w => w.id === patch.id)!;
+    assert.equal(word.w, patch.new);
+    assert.equal(word.sourceHeadword, patch.old);
+    for (const form of word.spellings ?? []) {
+      assert.deepEqual(gradeJapanese(word, form, 'spelling'), { correct: true, answer: word.w }, word.id + ' ' + form);
+    }
+    assert.equal(expectedAnswer(word, 'spelling'), word.w);
+    assert.ok(lookupSpellings(index, word.r).includes(word.w), word.id);
+  }
+  const breakfast = words.find(w => w.w === '朝ごはん')!;
+  assert.deepEqual(new Set(lookupSpellings(index, breakfast.r)), new Set(['朝ごはん', '朝ご飯']));
+  for (const right of ['朝ごはん','朝ご飯','朝御飯']) assert.deepEqual(gradeJapanese(breakfast,right), {correct:true, answer:'朝ごはん'});
+  for (const wrong of ['あさごはん','朝ごばん','昼ごはん']) assert.equal(gradeJapanese(breakfast,wrong).correct, false);
+  const amount = words.find(w => w.w === 'たくさん')!;
+  assert.equal(gradeJapanese(amount, 'たくさん').correct, true);
+  assert.equal(gradeJapanese(amount, '沢山').correct, true);
+  assert.equal(gradeJapanese(words.find(w => w.w === '刷る')!, 'する').correct, false);
+  assert.equal(gradeJapanese(words.find(w => w.w === '為る')!, '刷る').correct, false);
 });

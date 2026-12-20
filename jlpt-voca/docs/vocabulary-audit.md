@@ -28,3 +28,16 @@
 - N1 37개 카드에서 누락된 같은 단어의 표기 44개를 인정합니다. 예: 取扱 / 取り扱い, 申込 / 申し込み. 일본 문화청 [送り仮名の付け方](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/okurikana/honbun06.html)과 사전 표기를 참고했습니다. 표제·ID 및 학습 기록은 바꾸지 않았습니다.
 - ×는 읽기만 채점합니다. 빈칸 문법 표현 いくら〜ても는 카드에 남기되 새 타이핑 퀴즈에서는 출제하지 않습니다.
 - 합쳐야 할 근거와 이력 이관이 명확하지 않은 동음·이형 표현은 삭제하지 않았습니다. N3 사전 매칭 확인에는 [EDRDG JMdict](https://www.edrdg.org/jmdict/j_jmdict.html)를 사용했습니다.
+
+## 일상 표기 점검 (2026-12-20)
+
+활성 카드 **7,961개** 전체를 대상으로 표제·읽기를 대조해 **217개**의 첫 표기를 바꿨습니다. 급수별 N5 22 / N4 17 / N3 45 / N2 56 / N1 79건입니다(급수 중복 포함). 새 대표 표기 중 가나만 쓰는 것이 140건, 한자와 가나를 함께 쓰는 것이 77건입니다. 급수·순번·뜻·읽기·ID·원본 행·기존 진도와 64개 보관 카드는 바꾸지 않았습니다.
+
+**선정 근거.**
+- [일본 국립국어연구소 BCCWJ 표기표 1.1](https://clrd.ninjal.ac.jp/bccwj/bcc-chu.html)의 어휘소·읽기·품사·실제 표기 빈도와 [EDRDG JMdict](https://www.edrdg.org/jmdict/j_jmdict.html)의 표기·읽기·어의 제한을 대조했습니다. 후보를 코퍼스 통계만으로 일괄 치환하지 않았습니다. 현대 **문어** 자료이지 모든 구어·장르·시기의 순위는 아닙니다.
+- 181건은 뜻을 확인한 단어에서 해당 코퍼스 행의 새 표기가 30회 이상이고 기존 표기의 2배 이상인 경우입니다. 동음어·고유명·보조동사·활용형이 섞인 빈도와 단순 숫자 표기는 근거로 삼지 않았습니다. 사전 근거 28건은 매칭된 단어의 해당 어의에 모두 “usually kana” 표지가 있는 경우입니다. 빈도가 비슷하면 일반적인 학습 표기를 택한 경우도 있으므로 모든 수정이 빈도 차이 2배를 뜻하지는 않습니다.
+- 나머지 8건은 학습 교재와 사전의 어휘별 표기를 근거로 선정했습니다. [국제교류기금 교재](https://www.jpf.go.jp/j/urawa/j_rsorcs/textbook/setsumei_pdf/setsumei11_1.pdf)와 [도쿄외국어대 기초 어휘](https://coelang.tufs.ac.jp/modules/ja/vmod/v_kisogoi.php)는 **朝ごはん·昼ごはん·晩ごはん**을 씁니다. 코퍼스에서 朝ごはん은 276/440회(朝ご飯 125, 朝御飯 35)지만, 세 끼 모두 같은 빈도 순위라고 단정하지 않았습니다. [이로도리 어휘집](https://www.irodori.jpf.go.jp/assets/data/wordlist_ZZ.pdf)의 ご無沙汰, [문화청의 접두사 표기 설명](https://www.bunka.go.jp/seisaku/bunkashingikai/kokugo/kokugo_kadai/iinkai_40/pdf/92797601_01.pdf)과 JMdict의 お世辞 등도 참고했습니다.
+- 예: 沢山 → たくさん, 下さい → ください, 御覧 → ご覧, 思い付く → 思いつく. 학습카드와 정답 피드백에는 선택한 형태만 표기합니다. 검토한 종전 표기는 검색 및 정답으로 보존하지만 앱 입력기의 추천에는 다시 넣지 않습니다. 朝ごはん은 朝ご飯·朝御飯도 인정하지만 あさごはん은 표기 테스트 오답입니다. たくさん 자체가 대표인 카드는 그대로 정답입니다.
+- 서로 다른 기존 카드가 동일한 표기·읽기로 겹치거나 뜻별 판단 근거가 약하면 보류했습니다. 예: 掻く(긁다)와 별도의 かく, 生る(열매가 맺히다)와 なる(되다). 取る·撮る, 会う·合う는 동음어라는 이유로 정답을 공유하지 않습니다. 코퍼스와 사전으로 7,961개 모두의 개별 표기 우위를 확인했다는 뜻이 아닙니다.
+
+**재현.** ID별 전후·근거·확인 가능한 어휘소/사전 ID는 `scripts/preferred-spellings.json`에 있습니다. `python scripts/check-preferred-spellings.py`로 현재 덱을, 위 원본 생성기와 `verify-vocabulary.py`로 기존 8,025개 ID·273개 묶음 보존 및 재현성을 검사합니다. 외부 파일 검증: `python scripts/check-preferred-spellings.py --bccwj BCCWJ_WritingFormTable.xlsx --jmdict JMdict_e.gz` (openpyxl, lxml 필요). [JMdict 다운로드](https://www.edrdg.org/pub/Nihongo/JMdict_e.gz)는 갱신되므로 나중에 차이가 날 수 있습니다. 사용본 SHA-256: BCCWJ `2c069605b7a64a2d6b09e3086b14ed92fb4a497b1f279bc9bb9478b773f940af`, JMdict `d566263c47958eeb37a4fc1f321619095c4b7646a4f9436256f58d6a035f340a`. 전체 외부 원본은 저장소에 재배포하지 않습니다.

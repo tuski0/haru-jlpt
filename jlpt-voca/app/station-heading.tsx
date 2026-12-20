@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { RailIcon } from './rail-design';
-import './station-workspaces.css';
 
 /** Each destination has a color and station number; text carries the same information. */
 export function StationHeading({ number, name, title, note, children }: {

@@ -22,7 +22,7 @@ import { RailProfile } from './rail-profile';
 import RailBatchQuiz, { type BatchFeedback } from './rail-batch-quiz';
 import { completedLessonTest, completedStudyDays, type DailyProgress } from '../lib/daily';
 import { localDay } from '../lib/spacing';
-import KanjiDetails from './kanji-details';
+import VocabCardPrompt from './vocab-card-prompt';
 import RecallActions from './recall-actions';
 import { expectedAnswer, gradeJapanese, type AnswerMode } from '../lib/japanese';
 import { defaults, parsePreferences, SettingsButton, StudySettings, useStudySettings, type StudyPreferences } from './study-settings';
@@ -263,7 +263,6 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   const [day, setDay] = useState(localDay);
   const [historyChange, setHistoryChange] = useState(0);
   const [otherRemoteDays, setOtherRemoteDays] = useState<string[]>([]);
-  const [revealed, setRevealed] = useState(false);
   const [batchPaused, setBatchPaused] = useState(false);
   const [resumeExplanation, setResumeExplanation] = useState(false);
   const [testOpen, setTestOpen] = useState<Scope>();
@@ -342,7 +341,6 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   function reloadProgress() {
     setError('');
     setRecord(undefined);
-    setRevealed(false);
     setBatchPaused(false);
     setTestOpen(undefined);
     setFeedback(undefined);
@@ -513,7 +511,6 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
       complete = progress.phase !== 'home' && next.phase === 'home';
       return finishWordbookLesson(progress, next, ids, date, canAsk);
     })) {
-      setRevealed(false);
       if (complete) setTestOpen('batch');
     }
   }
@@ -531,7 +528,6 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     if (progress.phase === 'home' && batchWords.length &&
        !await mutate(() => ({ ...progress, phase: 'learn', batchCatalogVersion: 2 }))) return;
     setBatchPaused(false);
-    setRevealed(false);
     onBatch();
   }
 
@@ -583,15 +579,9 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
             <div className="lesson-top"><button type="button" className="lesson-close" disabled={disabled} aria-label="묶음 학습 잠시 멈추기" onClick={() => { setBatchPaused(true); onLibrary(); }}><RailIcon name="close" /></button>
               <strong>{learning ? `${progress.position + 1} / ${batchWords.length}` : `${progress.reviewIndex + 1} / ${progress.review.length}`}</strong></div>
             <div className="lesson-content"><div className="lesson-type"><RailIcon name="card" /> {learning ? '단어장 · 새 단어 카드' : '단어장 · 모르는 단어 다시 보기'}</div>
-              <div className="lesson-prompt"><h1 lang="ja" className="app-jp-word">{current.w}</h1>
-              {revealed ? <div className="lesson-reading-result" aria-live="polite">
-                {current.r !== current.w && <p lang="ja" className="lesson-kana">{current.r}</p>}
-                <p className="lesson-meaning">{current.ko}</p>{current.note && <p className="lesson-hint">{current.note}</p>}
-                {!learning && <KanjiDetails key={current.id} text={current.w} />}
-              </div> : <p className="lesson-hint">읽기와 뜻을 먼저 떠올려 보세요.</p>}</div>
+              <VocabCardPrompt key={`${progress.phase}:${learning ? progress.position : progress.reviewIndex}:${current.id}`} word={current} reviewing={!learning} />
             </div>
-            <div className="lesson-dock">{revealed ? <RecallActions busy={disabled} onRate={classify} /> :
-              <div className="lesson-actions"><button className="app-primary" onClick={() => setRevealed(true)}>읽기·뜻 보기 <RailIcon name="arrow" /></button></div>}</div>
+            <div className="lesson-dock"><RecallActions busy={disabled} onRate={classify} /></div>
           </section>
         </FocusSession>
       ) : (

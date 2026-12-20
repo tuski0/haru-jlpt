@@ -1,0 +1,196 @@
+/* Haru "Platform Glass".
+   8 / 16 / 24 are the entire whitespace scale. Viewport reservations hold a
+   real dock/keyboard; dimensions, corner radii and optical effects aren't space.
+   The reading surface is opaque. Glass belongs to navigation and controls. */
+:root {
+  --s8: 8px; --s16: 16px; --s24: 24px;
+  --reserve-native-answer: 169px; --reserve-native-preview: 199px; --reserve-native-candidates: 248px;
+  --reserve-floating-nav: 88px;
+  --base: #f2f3f9; --surface: #fff; --ink: #1b2332; --muted: #545f72;
+  --line: transparent; --violet: #4e438b; --violet-dark: #423575; --lavender: #eeeaf8;
+  --glass-solid: #f5f5fa; --glass-tint: rgba(245,245,251,.82);
+  --glass-sheen: linear-gradient(145deg,rgba(255,255,255,.83),rgba(255,255,255,.13) 52%,rgba(205,215,238,.32));
+  --lift: 0 8px 24px rgba(45,52,77,.095);
+  --shadow: 0 8px 24px rgba(54,65,89,.055);
+}
+body {
+  background-color: var(--base);
+  background-image: radial-gradient(ellipse at 16% 0%,#e6eaf8 0%,transparent 54%),
+    radial-gradient(ellipse at 85% 12%,#e1eee9 0%,transparent 52%);
+  background-size: 100% 52rem; background-repeat: no-repeat;
+  color: var(--ink);
+}
+:is(button,input,select,summary) { -webkit-tap-highlight-color: transparent; }
+:is(button,select,summary) { touch-action: manipulation; }
+button { border: 0; }
+.rail-header { background: transparent; }
+.rail-header-in { max-width: 1120px; min-height: 80px; height: auto; }
+.rail-brand-icon {
+  color: #fff; border-radius: 12px;
+  background: linear-gradient(145deg,#687ca0,#3d526e 70%,#384a65);
+  box-shadow: 0 4px 12px #30435b25;
+}
+.rail-brand small { color: #536274; }
+.rail-nav,.grade-options,.input-settings,.kanji-dialog {
+  background-color: var(--glass-solid);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--lift);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .rail-nav,.grade-options,.input-settings,.kanji-dialog {
+    background-color: var(--glass-tint);
+    -webkit-backdrop-filter: blur(24px) saturate(1.35);
+    backdrop-filter: blur(24px) saturate(1.35);
+  }
+}
+.rail-nav { border-radius: 36px; gap: 0; padding: var(--s8); }
+.rail-nav button {
+  min-height: 44px; color: #4c576d; border-radius: 28px;
+  padding: var(--s8) var(--s16); transition: background-color .16s ease,color .16s ease;
+}
+.rail-nav button:is(:hover,[aria-current]) { background: #fff; color: #413677; }
+.rail-nav button[aria-current] { box-shadow: 0 3px 10px #34425912; }
+.rail-tools :is(.grade-trigger,.settings-trigger,.rail-logout),.lesson-close {
+  color: #343c56; border-radius: 24px; background-color: #f5f5fa;
+  background-image: var(--glass-sheen); box-shadow: 0 4px 12px #35456312;
+}
+.grade-options,.input-settings,.kanji-dialog { border-radius: 24px; }
+:is(.input-settings,.kanji-dialog)::backdrop { background: rgba(30,37,57,.34); }
+.input-settings > section,.kanji-dialog-in { padding: var(--s24); }
+.rail-shell:not(.lesson-mode) { padding-block: var(--s24); }
+.rail-shell.lesson-mode { min-width: 0; }
+.app-sheet,.mission-card,.lesson-content,.auth,.preview-content ul,
+.station-workspace .app-sheet,.rail-kanji .app-sheet {
+  border: 0; border-radius: 24px; background: #fff; box-shadow: none;
+}
+.mission-card { box-shadow: none; }
+.rail-shell .view-intro h1,.station-heading h1 { font-weight: 760; letter-spacing: -.055em; }
+.mission-body,.app-sheet,.station-workspace .app-sheet,.rail-kanji .app-sheet { padding: var(--s24); }
+.station-workspace,.rail-kanji { --line: transparent; --ink: #1b2934; --muted: #51616b; }
+.station-workspace .station-heading,.rail-kanji > .view-intro { margin-bottom: var(--s24); }
+.station-line i,.rail-kanji > .view-intro > span::before { background: var(--route-tint); }
+.rail-test .pass-card,.rail-kanji .joyo-plan {
+  background: radial-gradient(ellipse at 100% 0%,var(--route-tint),transparent 72%),#fff;
+}
+.lesson-stops li { display: grid; grid-template-columns: 24px minmax(0,1fr); gap: 0 var(--s8); padding-inline-start: 0; }
+.lesson-stops li::before {
+  position: static!important; grid-column: 1; grid-row: 1;
+  align-self: start; box-shadow: none!important;
+}
+.lesson-stops li > * { grid-column: 2; }
+.lesson-stops li::after { display: none; }
+.lesson-stops li > div:first-child { grid-row: 1; }
+.lesson-dock:not(.dock-feedback) { background: var(--base); }
+.rail-shell button,.input-settings button,.kanji-dialog button { border-width: 0; }
+/* Controls have a quiet glint; no contour strokes. Readings, word lists,
+   and illustrations do not sit behind a stack of transparent cards. */
+:is(.rail-shell,.input-settings,.kanji-dialog,.grade-options) button:not(:disabled) {
+  background-image: var(--glass-sheen);
+}
+:is(.rail-shell,.input-settings,.kanji-dialog,.grade-options) button:not(:disabled):active {
+  transform: scale(.985);
+}
+.rail-shell :is(.app-primary,.app-secondary),.rail-shell .simple-row-action,
+:where(.rail-shell,.input-settings,.grade-options,.kanji-dialog) :is(.choice-grid,.grade-options,.filter-chips,.kanji-filters,.card-hint-actions) button,
+.rail-library .station-heading .shelf-batch-shortcut {
+  border-radius: 24px;
+}
+.rail-shell .app-primary:not(:disabled),.station-workspace .app-primary:not(:disabled),
+.rail-kanji .app-primary:not(:disabled),.auth button:not(.secondary,.link):not(:disabled) {
+  background-color: var(--route,#4c4287);
+  background-image: linear-gradient(153deg,rgba(255,255,255,.13),transparent 55%,rgba(0,0,0,.09));
+  box-shadow: 0 4px 12px #29344d18; color: #fff;
+}
+.rail-shell .app-primary:not(:disabled):hover { filter: brightness(.94); }
+.rail-shell .app-secondary { background-color: var(--route-tint,#eceaf5); color: var(--route,#453b74); }
+:is(.grade-options,.choice-grid,.card-hint-actions) button[aria-pressed=true],
+.rail-shell .card-hint-actions button[aria-expanded=true],
+.rail-test .test-setup .choice-grid button[aria-pressed=true],
+.rail-library .filter-chips button[aria-pressed=true],.rail-kanji .kanji-filters [aria-pressed=true] {
+  box-shadow: none; color: #fff; background-color: var(--route,#4c4287); background-image: none;
+}
+:is(.choice-grid,.grade-options) button[aria-pressed=true] small { color: #fff; }
+.rail-shell :is(.word-shelf,.shelf-pagination,.joyo-stage,.joyo-page-controls) :is(button,select) { border-radius: 16px; }
+.station-workspace .shelf-tools,.rail-kanji .shelf-tools,.shelf-tools {
+  display: flex; align-items: center; gap: var(--s8); padding-inline: var(--s16);
+  border-radius: 16px; background: #f0f3f5;
+}
+.shelf-tools label { display: grid; place-items:center; position: static; }
+.shelf-tools input { flex: 1; min-width: 0; background: transparent; padding-inline: 0; }
+.rail-library .shelf-word,.rail-test .shelf-word,.preview-content .shelf-word { padding: var(--s8) var(--s16); border-radius: 12px; }
+:is(.new-shelf-list,.preview-content ul) > li:nth-child(odd) { background: #f4f6f8; }
+.rail-profile .profile-menu { padding: var(--s8); }
+.settings-option { padding: var(--s8) var(--s16); border-radius: 16px; background: #f0f2f7; }
+.settings-option + .settings-option { margin-top: var(--s8); }
+/* The form field remains distinct even when the OS disables transparency. */
+.lesson-answer input,.word-list input,select,.auth input {
+  border: 0; border-radius: 14px; background-color: #eceff5;
+}
+.kanji-tile { box-shadow: none; }
+.rail-kanji .kanji-tile:not([data-mark]) { background-color: #edf2ee; }
+.rail-kanji .kanji-tile[aria-current] { background-color: #cde4d8; color: #123e33; }
+.rail-kanji .kanji-tile:hover { box-shadow: none; }
+.kana-pad button,.spelling-choices button,.flick-directions { border: 0; box-shadow: none; }
+.kana-pad,.lesson-answer .answer-conversion.fixed-conversion { border-radius: 16px; }
+.kana-pad .kana-keys > button { border-radius: 12px; background-color: #f3f4f9; }
+.flick-directions { background-color: #fff; box-shadow: var(--lift); }
+/* Numbers belong to the selected filter, not to a second text column. */
+.rail-library .filter-chips button { gap: var(--s8); }
+.rail-library .shelf-word > span { max-width: none; }
+.shelf-summary > button { flex-shrink: 0; white-space: nowrap; }
+.shelf-ranges { min-width: 0; }
+.rail-profile .record-link-copy small { line-height: 1.45; }
+.rail-shell .station-workspace .app-primary,.rail-shell .rail-kanji .app-primary { border-radius: 24px; }
+.grade-options button:not(:disabled)[aria-pressed=true],
+.input-settings .choice-grid button:not(:disabled)[aria-pressed=true],
+.rail-shell :is(.choice-grid,.filter-chips,.kanji-filters) button:not(:disabled)[aria-pressed=true],
+.rail-shell .card-hint-actions button:not(:disabled)[aria-expanded=true] {
+  color: #fff; background-color: var(--route,#4c4287);
+  background-image: linear-gradient(145deg,rgba(255,255,255,.095),transparent);
+}
+.settings-option input[role=switch] {
+  appearance: none; position: relative; display: inline-block; cursor: pointer;
+  width: 48px; height: 28px; margin: 0; padding: 0; border-radius: 20px;
+  background: #79828e; transition: background-color .15s ease;
+}
+.settings-option input[role=switch]::before {
+  content: ""; display: block; position: absolute; left: 3px; top: 3px;
+  width: 22px; height: 22px; border-radius: 50%; background: white;
+  box-shadow: 0 2px 6px #27334824; transition: transform .15s ease;
+}
+.settings-option input[role=switch]:checked { background: #3d7164; }
+.settings-option input[role=switch]:checked::before { transform: translateX(20px); }
+@media (forced-colors:active) {
+  .settings-option input[role=switch] { appearance:auto; }
+  .settings-option input[role=switch]::before { content:none; }
+}
+@media (min-width:681px) and (max-width:980px) {
+  .rail-nav button { padding: var(--s8); }
+}
+@media (max-width:680px) {
+  .rail-header-in { min-height: 56px; padding: var(--s8) var(--s16); }
+  .rail-nav {
+    left: max(var(--s8),env(safe-area-inset-left)); right: max(var(--s8),env(safe-area-inset-right));
+    bottom: max(var(--s8),env(safe-area-inset-bottom)); padding: var(--s8); border-radius: 32px;
+    grid-template-columns: repeat(5,minmax(0,1fr)); gap: 0;
+  }
+  .rail-nav button { padding: 0; min-height: 44px; gap: 0; border-radius: 24px; white-space: nowrap; }
+  .rail-nav button[aria-current] { color: #413677; background: #fff; }
+  .rail-shell:not(.lesson-mode) { padding-block: var(--s16); }
+  .app-sheet,.mission-body,.station-workspace .app-sheet,.rail-kanji .app-sheet { padding: var(--s16); }
+  .rail-profile .profile-menu { padding: var(--s8); }
+  .input-settings > section,.kanji-dialog-in { padding: var(--s16); }
+  .lesson-mode { width: calc(100% - 32px); }
+}
+@media (max-width:370px) {
+  .rail-nav button { font-size:12px; }
+}
+@media (prefers-reduced-transparency: reduce),(prefers-contrast: more),(forced-colors: active) {
+  .rail-nav,.input-settings,.kanji-dialog,.grade-options { background: #f7f8fc; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  body { background-image:none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { scroll-behavior:auto!important; }
+  input[role=switch],input[role=switch]::before { transition:none!important; }
+  button,button:active { transition:none!important; transform:none!important; }
+}

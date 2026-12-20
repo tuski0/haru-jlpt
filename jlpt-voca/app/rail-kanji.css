@@ -1,67 +1,67 @@
 .rail-kanji h1 { margin: 0; }
-.kanji-shelf { padding: clamp(14px, 3vw, 24px); }
+.kanji-shelf { padding: var(--s24); }
 .kanji-filters {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 12px;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s8); margin-top: var(--s16);
 }
 .kanji-filters button {
-  min-height: 50px; min-width: 0; padding: 5px 1px;
-  border: 1px solid var(--line); border-radius: 10px; background: #f9f8fc; color: var(--muted);
+  min-height: 50px; min-width: 0; padding: var(--s8) 0;
+  border: 0; border-radius: 10px; background: #f9f8fc; color: var(--muted);
   font-size: 13px; line-height: 1.25; white-space: nowrap;
 }
-.kanji-filters [aria-pressed=true] { background: var(--lavender); border-color: #c2b4eb; color: var(--violet-dark); }
+.kanji-filters [aria-pressed=true] { background: var(--lavender); border-color: transparent; color: var(--violet-dark); }
 .kanji-filters button:hover { background: var(--lavender); }
-.kanji-filters button span { display: block; margin-top: 3px; font-size: 12px; font-weight: 550; }
-.app-sheet .kanji-result-count { margin: 13px 0 8px; font-size: 13px; }
+.kanji-filters button span { display: block; margin-top: 0; font-size: 12px; font-weight: 550; }
+.app-sheet .kanji-result-count { margin: var(--s16) 0 var(--s8); font-size: 13px; }
 .kanji-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(47px, 1fr));
-  gap: 6px; margin: 0 0 14px; padding: 0; list-style: none;
+  gap: var(--s8); margin: 0 0 var(--s16); padding: 0; list-style: none;
 }
 .kanji-tile {
   position: relative; display: grid; place-items: center;
   width: 100%; min-height: 50px; padding: 0;
-  border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink);
+  border: 0; border-radius: 10px; background: white; color: var(--ink);
 }
 .kanji-tile b, .kanji-large, .kanji-readings dd[lang=ja] {
   font-family: "Hiragino Sans", "Yu Gothic", "Noto Sans CJK JP", "Noto Sans JP", sans-serif;
 }
 .kanji-tile b { font-size: 23px; font-weight: 570; }
 .kanji-tile:hover { background: var(--lavender); color: var(--violet-dark); }
-.kanji-tile[data-mark=seen] { background: #edf6f0; border-color: #cbe6d4; color: #28513a; }
-.kanji-tile[data-mark=review] { background: #fff4e4; border-color: #f0d8b4; color: #734e1e; }
+.kanji-tile[data-mark=seen] { background: #edf6f0; border-color: transparent; color: #28513a; }
+.kanji-tile[data-mark=review] { background: #fff4e4; border-color: transparent; color: #734e1e; }
 .kanji-tile[data-mark] b { transform: translate(-1px, 1px); }
 .kanji-tile .rail-icon { position: absolute; top: 2px; right: 2px; width: 12px; height: 12px; }
-.kanji-empty { padding: 24px 4px; text-align: center; }
+.kanji-empty { padding: var(--s24) var(--s8); text-align: center; }
 .kanji-load-note { color: var(--muted); font-size: 14px; }
 
 .kanji-dialog {
-  width: min(100% - 30px, 480px); max-height: calc(100dvh - 30px); border: 1px solid var(--line);
+  width: min(100% - 32px, 480px); max-height: calc(100dvh - 32px); border: 0;
   border-radius: 20px; padding: 0; color: var(--ink); box-shadow: 0 18px 52px #24213633;
 }
 .kanji-dialog::backdrop { background: #27223966; }
-.kanji-dialog-in { padding: 15px 18px 19px; }
+.kanji-dialog-in { padding: var(--s16); }
 .kanji-dialog-top {
-  display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  margin-bottom: 10px; color: var(--violet-dark); font-size: 14px; font-weight: 700;
+  display: flex; justify-content: space-between; align-items: center; gap: var(--s8);
+  margin-bottom: var(--s8); color: var(--violet-dark); font-size: 14px; font-weight: 700;
 }
-.kanji-card { display: grid; grid-template-columns: clamp(78px, 24vw, 120px) minmax(0, 1fr); gap: 15px; align-items: center; }
+.kanji-card { display: grid; grid-template-columns: clamp(78px, 24vw, 120px) minmax(0, 1fr); gap: var(--s16); align-items: center; }
 .kanji-large {
-  display: grid; place-items: center; min-width: 0; aspect-ratio: 1; margin: 0; padding-bottom: 3px;
-  border: 1px solid #e5def8; border-radius: 15px; background: #f3efff; font-size: clamp(46px, 12vw, 74px);
+  display: grid; place-items: center; min-width: 0; aspect-ratio: 1; margin: 0; padding-bottom: 0;
+  border: 0; border-radius: 15px; background: #f3efff; font-size: clamp(46px, 12vw, 74px);
   font-weight: 580; line-height: 1; letter-spacing: 0;
 }
-.kanji-readings dl { margin: 0; display: grid; gap: 9px; }
+.kanji-readings dl { margin: 0; display: grid; gap: var(--s8); }
 .kanji-readings dt { font-size: 13px; color: var(--muted); font-weight: 650; }
-.kanji-readings dd { margin: 1px 0 0; font-size: 16px; font-weight: 620; overflow-wrap: anywhere; }
+.kanji-readings dd { margin: 0; font-size: 16px; font-weight: 620; overflow-wrap: anywhere; }
 .kanji-readings .no-reading, .kanji-readings p { color: var(--muted); font-size: 13px; font-weight: 500; }
-.kanji-mark { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 13px; }
+.kanji-mark { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s8); margin-top: var(--s16); }
 .kanji-mark button {
-  min-width: 0; min-height: 44px; border: 1px solid var(--line); background: #f9f8fc;
-  color: var(--ink); font-weight: 650; border-radius: 10px; padding: 4px; font-size: 14px;
+  min-width: 0; min-height: 44px; border: 0; background: #f9f8fc;
+  color: var(--ink); font-weight: 650; border-radius: 10px; padding: var(--s8); font-size: 14px;
 }
 .kanji-mark button:hover { background: var(--lavender); }
-.kanji-mark [aria-pressed=true] { color: var(--violet-dark); background: var(--lavender); border-color: #c2b4eb; }
-.kanji-mark .rail-icon { margin: 0 5px 0 0; width: 16px; height: 16px; }
-.joyo-strokes { margin-top: 15px; padding: 11px 12px 9px; border: 1px solid var(--line); border-radius: 14px; background: #fafafc; }
+.kanji-mark [aria-pressed=true] { color: var(--violet-dark); background: var(--lavender); border-color: transparent; }
+.kanji-mark .rail-icon { margin: 0 var(--s8) 0 0; width: 16px; height: 16px; }
+.joyo-strokes { margin-top: var(--s16); padding: var(--s8) var(--s16) var(--s8); border: 0; border-radius: 14px; background: #fafafc; }
 .joyo-strokes h3 { margin: 0; font-size: 15px; }
 .joyo-strokes .section-split b { color: var(--muted); font-size: 13px; }
 .joyo-strokes .kanji-strokes-svg { margin-inline: auto; width: min(100%, 170px, 28dvh); }
@@ -72,85 +72,85 @@
     width: 100%; max-width: none; max-height: calc(100dvh - max(9px, env(safe-area-inset-top)));
     margin: auto 0 0; border-radius: 21px 21px 0 0; border-bottom: 0;
   }
-  .kanji-dialog-in { padding-bottom: max(19px, env(safe-area-inset-bottom)); }
-  .rail-nav button { padding-inline: 1px; white-space: nowrap; }
+  .kanji-dialog-in { padding-bottom: max(var(--s16), env(safe-area-inset-bottom)); }
+  .rail-nav button { padding-inline: 0; white-space: nowrap; }
 }
 
 /* The learning track is small and separate from the directory. */
 .joyo-plan .joyo-stage {
-  display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 10px;
-  font-size: 14px; font-weight: 650; padding: 0 0 14px; border-bottom: 1px solid var(--line);
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: var(--s8);
+  font-size: 14px; font-weight: 650; padding: 0 0 var(--s16); border-bottom: 0;
 }
 .joyo-stage select {
-  min-width: 0; min-height: 44px; padding: 7px 8px; border-color: var(--line); border-radius: 9px;
+  min-width: 0; min-height: 44px; padding: var(--s8); border-color: transparent; border-radius: 9px;
   background: #f8f7fc; font-size: 15px; font-weight: 690;
 }
-.joyo-plan .joyo-progress-head { margin: 13px 0 0; }
+.joyo-plan .joyo-progress-head { margin: var(--s16) 0 0; }
 .joyo-plan .joyo-progress-head h2 { font-size: 15px; margin: 0; }
 .joyo-progress-head strong { font-size: 14px; color: var(--violet-dark); font-weight: 650; }
-.joyo-plan .book-progress { display: block; margin-top: 7px; height: 8px; }
-.joyo-plan .joyo-review-count { color: var(--muted); font-size: 13px; margin: 5px 0 0; }
-.joyo-plan .joyo-batch-head { margin: 17px 0 9px; }
+.joyo-plan .book-progress { display: block; margin-top: var(--s8); height: 8px; }
+.joyo-plan .joyo-review-count { color: var(--muted); font-size: 13px; margin: var(--s8) 0 0; }
+.joyo-plan .joyo-batch-head { margin: var(--s16) 0 var(--s8); }
 .joyo-batch-head h2 { margin: 0; font-size: 19px; }
 .joyo-batch-head span { color: var(--muted); font-size: 13px; }
-.joyo-lesson-grid { grid-template-columns: repeat(5, minmax(0,1fr)); margin-bottom: 12px; }
+.joyo-lesson-grid { grid-template-columns: repeat(5, minmax(0,1fr)); margin-bottom: var(--s16); }
 .joyo-lesson-grid .kanji-tile {
-  min-width: 44px; min-height: 61px; align-content: center; line-height: 1.15; gap: 3px; padding: 6px 1px;
+  min-width: 44px; min-height: 61px; align-content: center; line-height: 1.15; gap: 0; padding: var(--s8) 0;
 }
-.joyo-lesson-grid .kanji-tile[aria-current] { border-color: #a590e1; outline: 1px solid #a590e1; }
+.joyo-lesson-grid .kanji-tile[aria-current] { border-color: transparent; outline: 1px solid #a590e1; }
 .joyo-lesson-grid .kanji-tile b { font-size: 24px; }
 .joyo-lesson-grid .kanji-tile small {
   font-size: 11px; font-weight: 600; color: inherit; opacity: .86; max-width: 100%; overflow-wrap: anywhere;
 }
 .joyo-lesson-grid small em { font-style: normal; color: var(--violet-dark); font-size: 10px; }
 .joyo-plan > .app-primary { width: 100%; }
-.joyo-plan > .app-primary b { align-self: center; border-radius: 5px; padding: 1px 4px; background: #ffffff27; font-weight: 650; }
+.joyo-plan > .app-primary b { align-self: center; border-radius: 5px; padding: 0 var(--s8); background: #ffffff27; font-weight: 650; }
 .joyo-page-controls {
-  display: flex; justify-content: space-between; align-items: center; gap: 5px;
+  display: flex; justify-content: space-between; align-items: center; gap: var(--s8);
   font-size: 14px; color: var(--muted);
 }
-.joyo-page-controls button { padding-inline: 5px; }
-.joyo-plan .joyo-page-controls { margin-top: 4px; }
-.joyo-plan:has(.joyo-page-controls) { padding-bottom: 8px; }
-.joyo-shortcuts { display: flex; gap: 8px; flex-wrap: wrap; }
+.joyo-page-controls button { padding-inline: var(--s8); }
+.joyo-plan .joyo-page-controls { margin-top: var(--s8); }
+.joyo-plan:has(.joyo-page-controls) { padding-bottom: var(--s8); }
+.joyo-shortcuts { display: flex; gap: var(--s8); flex-wrap: wrap; }
 .joyo-shortcuts button { flex: 1 1 200px; margin: 0; background: white; }
 .joyo-shortcuts button:hover { background: var(--lavender); }
-.joyo-shortcuts b { margin-left: 3px; }
+.joyo-shortcuts b { margin-left: 0; }
 .rail-kanji .learn-note { text-align: center; font-size: 13px; }
-.joyo-lookup-header { margin: 0 0 8px; }
+.joyo-lookup-header { margin: 0 0 var(--s8); }
 .joyo-lookup-header h2 { font-size: 19px; margin: 0; letter-spacing: -.04em; }
-.joyo-korean { text-align: center; margin: 3px 0 0; color: var(--ink); font-size: 12px; line-height: 1.4; }
+.joyo-korean { text-align: center; margin: 0; color: var(--ink); font-size: 12px; line-height: 1.4; }
 .kanji-card .joyo-korean span { display: block; color: var(--muted); font-size: 11px; }
 .kanji-card .joyo-korean em { font-style: normal; color: var(--muted); font-size: 11px; }
-.kanji-card .joyo-korean strong { display: block; margin: 2px 0; font-size: 15px; }
+.kanji-card .joyo-korean strong { display: block; margin: 0; font-size: 15px; }
 .kanji-card button.joyo-korean { padding: 0; width: 100%; line-height: 1.4; color: var(--violet-dark); }
-.kanji-dialog .kanji-reading-label { color: var(--ink); font-weight: 700; margin: 0 0 5px; font-size: 14px; }
-.kanji-extra-readings summary { min-height: 44px; padding: 11px 0; cursor: pointer; color: var(--muted); font-size: 13px; }
-.joyo-detail-nav { margin-top: 8px; gap: 3px; }
-.joyo-detail-nav button { font-size: 14px; border: 1px solid var(--line); }
+.kanji-dialog .kanji-reading-label { color: var(--ink); font-weight: 700; margin: 0 0 var(--s8); font-size: 14px; }
+.kanji-extra-readings summary { min-height: 44px; padding: var(--s8) 0; cursor: pointer; color: var(--muted); font-size: 13px; }
+.joyo-detail-nav { margin-top: var(--s8); gap: 0; }
+.joyo-detail-nav button { font-size: 14px; border: 0; }
 .joyo-detail-nav button:last-child { color: var(--violet-dark); background: var(--lavender); }
 @media (max-width: 370px) {
-  .joyo-lesson-grid { gap: 4px; }
+  .joyo-lesson-grid { gap: var(--s8); }
   .joyo-lesson-grid .kanji-tile small { font-size: 10px; }
   .kanji-dialog .joyo-strokes-svg { width: min(100%, 145px, 25dvh); }
 }
 
-.joyo-grade-list .joyo-batch-head { margin: 0 0 9px; }
+.joyo-grade-list .joyo-batch-head { margin: 0 0 var(--s8); }
 .joyo-grade-list .joyo-batch-head span { white-space: nowrap; }
 @media (min-width: 981px) { .joyo-grade-list .joyo-lesson-grid { grid-template-columns: repeat(10, minmax(0,1fr)); } }
 
-.joyo-recall-start { width: 100%; margin-top: 12px; }
-.joyo-review-intro { margin-bottom: 10px; }
+.joyo-recall-start { width: 100%; margin-top: var(--s16); }
+.joyo-review-intro { margin-bottom: var(--s8); }
 .joyo-review-intro p, .joyo-recall-prompt { color: var(--muted); font-size: 14px; }
 .joyo-shortcuts .joyo-review-start { color: var(--violet-dark); background: var(--lavender); }
 .joyo-recall h2 { font-size: 20px; margin: 0; }
 .joyo-recall .section-split > span { color: var(--muted); font-size: 13px; }
 .joyo-recall-word {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; align-items: baseline;
-  padding: 20px 12px; margin: 12px 0; border-radius: 12px; background: #f3efff;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 0; align-items: baseline;
+  padding: var(--s24) var(--s16); margin: var(--s16) 0; border-radius: 12px; background: #f3efff;
   font-size: clamp(32px, 10vw, 56px); line-height: 1.22; letter-spacing: .01em;
 }
 .joyo-recall-word strong { color: var(--violet-dark); text-decoration: underline; text-underline-offset: .14em; text-decoration-thickness: 2px; }
 .joyo-recall > .app-primary { width: 100%; }
-.joyo-recall-answer { display: grid; text-align: center; gap: 3px; padding: 9px; background: #f9f8fc; border-radius: 10px; }
+.joyo-recall-answer { display: grid; text-align: center; gap: 0; padding: var(--s8); background: #f9f8fc; border-radius: 10px; }
 .joyo-recall-answer b { font-size: 21px; }

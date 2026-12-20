@@ -2,20 +2,20 @@
 .screen :global(.lesson-top) :global(.rail-meter) i:global(.filled) { background: var(--kanji-accent); }
 .screen :global(.lesson-type) { color: #155d53; background: #e7f4ef; }
 .screen :global(.lesson-top) strong { font-variant-numeric: tabular-nums; }
-.card.card { max-height: none; display: block; flex: 1 0 auto; justify-content: initial; padding: 17px clamp(15px, 4vw, 26px); min-height: 0; overflow: visible; }
-.stageTitle { margin: 0 0 11px; color: var(--kanji-accent); font-size: 15px; }
+.card.card { max-height: none; display: block; flex: 1 0 auto; justify-content: initial; padding: var(--s16) var(--s24); min-height: 0; overflow: visible; }
+.stageTitle { margin: 0 0 var(--s8); color: var(--kanji-accent); font-size: 15px; }
 .stageTitle span { color: var(--muted); font-weight: 600; }
 .prompt.prompt { display: flex; flex-direction: column; justify-content: flex-start; text-align: center; }
-.prompt :global(.lesson-instruction) { margin: 15px auto 0; }
+.prompt :global(.lesson-instruction) { margin: var(--s16) auto 0; }
 .prompt :global(.joyo-recall-word) { align-self: center; width: min(100%, 360px); margin: auto 0; font-size: clamp(39px, 12vw, 64px); }
 .prompt :global(.joyo-recall-word) strong { text-decoration: none; }
 .result.result { justify-content: center; align-items: center; text-align: center; }
-.result h1 { margin: 9px 0 0; font-size: clamp(25px, 5vw, 38px); }
-.result p { margin: 6px 0 0; color: var(--muted); }
-.noExample { color: var(--muted); font-size: 14px; margin: 0 0 7px; }
-.feedback { overflow-wrap: anywhere; margin: 0 0 8px; }
-.feedback h2 { font-size: 17px; margin: 0 0 3px; }
-.feedback p { margin: 3px 0; font-size: 14px; }
+.result h1 { margin: var(--s8) 0 0; font-size: clamp(25px, 5vw, 38px); }
+.result p { margin: var(--s8) 0 0; color: var(--muted); }
+.noExample { color: var(--muted); font-size: 14px; margin: 0 0 var(--s8); }
+.feedback { overflow-wrap: anywhere; margin: 0 0 var(--s8); }
+.feedback h2 { font-size: 17px; margin: 0; }
+.feedback p { margin: 0; font-size: 14px; }
 .feedback p strong { font-size: 19px; }
 .feedback p span { color: var(--muted); }
 
@@ -26,17 +26,17 @@
 .screen[data-phase='question']:global(.use-kana-pad) {
   height: auto;
   min-height: 100dvh;
-  gap: clamp(5px, 1.1dvh, 10px);
+  gap: var(--s8);
 }
 .screen[data-phase='question']:global(.use-kana-pad) .prompt {
   flex: 1 0 auto;
   min-height: min-content;
   max-height: none;
   overflow: visible;
-  padding: clamp(8px, 1.65dvh, 14px);
+  padding: var(--s8);
 }
 .screen[data-phase='question']:is(:global(.use-kana-pad), :global(.has-os-keyboard)) .prompt :global(.lesson-instruction) {
-  margin: 5px auto 3px;
+  margin: var(--s8) auto 0;
   font-size: clamp(12px, 2.25dvh, 15px);
   line-height: 1.3;
 }
@@ -44,17 +44,17 @@
   flex: none;
   width: min(100%, 360px);
   margin-block: auto;
-  padding: clamp(4px, 1.05dvh, 10px) 8px;
+  padding: var(--s8);
   font-size: clamp(28px, min(10vw, 5.9dvh), 50px);
   line-height: 1.15;
 }
-.screen[data-phase='question']:global(.use-kana-pad) :global(.lesson-dock) { padding-block-start: 5px; }
-.screen[data-phase='question']:global(.use-kana-pad) :global(.lesson-answer) { gap: 4px; }
-.screen[data-phase='question']:global(.use-kana-pad) :global(#rail-answer) { min-height: 44px; padding-block: 5px; margin: 0; }
+.screen[data-phase='question']:global(.use-kana-pad) :global(.lesson-dock) { padding-block-start: var(--s8); }
+.screen[data-phase='question']:global(.use-kana-pad) :global(.lesson-answer) { gap: var(--s8); }
+.screen[data-phase='question']:global(.use-kana-pad) :global(#rail-answer) { min-height: 44px; padding-block: var(--s8); margin: 0; }
 .screen[data-phase='question']:global(.use-kana-pad) :global(.fixed-conversion) { grid-template-rows: 28px; }
 .screen[data-phase='question']:global(.use-kana-pad) :global(.answer-candidate-slot) { display: none; }
 .screen[data-phase='question']:global(.use-kana-pad) :global(.native-key-hint) { font-size: 12px; line-height: 1.16; }
-.screen[data-phase='question']:global(.use-kana-pad) :global(.lesson-actions) > button { min-height: 44px; padding-block: 6px; }
+.screen[data-phase='question']:global(.use-kana-pad) :global(.lesson-actions) > button { min-height: 44px; padding-block: var(--s8); }
 
 @media (max-width: 680px) {
   .screen[data-phase='question']:global(.has-os-keyboard) .prompt {
@@ -62,20 +62,27 @@
     min-height: 0;
     max-height: none;
     overflow: visible;
-    padding-block: 7px;
+    padding-block: var(--s8);
   }
   .screen[data-phase='question']:global(.has-os-keyboard) .prompt :global(.joyo-recall-word) {
-    margin-block: 4px 0;
+    margin-block: var(--s8) 0;
     font-size: clamp(27px, calc(var(--rail-visible-height) * .085), 40px);
-    padding-block: 4px;
+    padding-block: var(--s8);
   }
 }
 
-.examples { margin-block: 12px 0; padding: 9px 11px; border-radius: 11px; background: #f1f6f3; border: 1px solid #dae9e2; }
-.examples h2 { margin: 0 0 3px; color: #235f54; font-size: 14px; font-weight: 750; }
-.examples ol { margin: 0; padding-left: 1.25em; color: var(--muted); }
-.examples li { padding: 5px 0 4px 2px; line-height: 1.28; }
-.examples li + li { border-top: 1px solid #dde9e2; }
-.exampleWord { color: var(--ink); font-size: 18px; margin-inline-end: 8px; }
+.examples { margin-block: var(--s16) 0; padding: var(--s8); border-radius: 11px; background: #f1f6f3; border: 0; }
+.examples h2 { margin: 0; color: #235f54; font-size: 14px; font-weight: 750; }
+.examples ol { margin: 0; padding-left: var(--s24); color: var(--muted); }
+.examples li { padding: var(--s8) 0; line-height: 1.28; }
+.examples li + li { border-top: 0; }
+.exampleWord { color: var(--ink); font-size: 18px; margin-inline-end: var(--s8); }
 .exampleReading { color: #315b4e; font-size: 15px; font-weight: 650; }
-.exampleMeaning { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.exampleMeaning { display: block; color: var(--muted); font-size: 13px; margin-top: 0; }
+
+/* On a short phone, give the saved space to the 44px flick targets. Keep
+   the word, conversion slot and both actions visible as the user types. */
+@media (max-width: 680px) and (max-height: 690px) {
+  .screen[data-phase='question']:global(.use-kana-pad) .prompt :global(.joyo-recall-word) { padding-block: 0; }
+  .screen[data-phase='question']:global(.use-kana-pad) :global(.lesson-dock) { padding-block-start: 0; }
+}

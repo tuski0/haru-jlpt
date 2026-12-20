@@ -1,4 +1,4 @@
-const OFFLINE_CACHE = 'haru-jlpt-offline-v1';
+const OFFLINE_CACHE = 'haru-jlpt-offline-v2';
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', event => {

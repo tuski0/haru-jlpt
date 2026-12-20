@@ -8,7 +8,10 @@ export function buildSpellingIndex(words: readonly Word[]): ReadonlyMap<string, 
   const index = new Map<string, Set<string>>();
   for (const word of words) {
     if (word.readingOnly) continue;
-    const forms = [word.w, ...(word.spellings ?? [])].map(form => form.trim().normalize('NFC')).filter(Boolean);
+    // Keep retired headwords searchable/gradable, but don't teach them again in IME suggestions.
+    const oldHeads = new Set(word.sourceHeadword?.split(';').map(form => form.trim()));
+    const forms = [word.w, ...(word.spellings ?? []).filter(form => !oldHeads.has(form))]
+      .map(form => form.trim().normalize('NFC')).filter(Boolean);
     for (const reading of new Set([word.r, ...(word.readings ?? [])])) {
       if (!isKanaReading(reading)) continue;
       const key = exactReadingKey(reading);

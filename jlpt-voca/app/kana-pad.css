@@ -1,59 +1,59 @@
-.quiz-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: start; justify-content: space-between; }
+.quiz-meta { display: flex; flex-wrap: wrap; gap: var(--s8) var(--s16); align-items: start; justify-content: space-between; }
 .kana-segment {
-  display: flex; gap: 3px; padding: 3px; background: #f0edf6; border-radius: 10px; align-items: stretch;
+  display: flex; gap: 0; padding: 0; background: #f0edf6; border-radius: 10px; align-items: stretch;
 }
 .kana-segment button {
-  min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 4px 8px; border-radius: 7px;
+  min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; padding: var(--s8); border-radius: 7px;
   background: transparent; color: #52516b; font-size: 14px; font-weight: 750; white-space: nowrap;
 }
 .kana-segment button:hover { color: #3c2e83; background: #e8e0f8; }
 .kana-segment button[aria-pressed="true"] {
   background: white; box-shadow: 0 1px 2px #4736752c; color: #3c2e83;
 }
-.lesson-answer .answer-input-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lesson-answer .answer-input-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s8); }
 .answer-input-head button {
-  min-height: 42px; padding: 4px 9px; background: #eee8fc; border-radius: 8px; color: #493788; font-size: 14px; font-weight: 760;
+  min-height: 42px; padding: var(--s8); background: #eee8fc; border-radius: 8px; color: #493788; font-size: 14px; font-weight: 760;
 }
 .answer-input-head button:hover { background: #e6defb; }
 .answer-input-head button[aria-expanded="true"] { background: #e6defb; }
 .lesson-answer .native-key-hint { margin: 0; color: #535870; font-size: 13px; }
-.kana-pad { min-width: 0; background: #f2eef9; border: 1px solid #e5ddf1; padding: 7px; border-radius: 13px; }
-.kana-pad-settings { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; margin-bottom: 5px; }
-.kana-pad .kana-segment { padding: 0; gap: 2px; background: transparent; }
+.kana-pad { min-width: 0; background: #f2eef9; border: 0; padding: var(--s8); border-radius: 13px; }
+.kana-pad-settings { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s8); margin-bottom: var(--s8); }
+.kana-pad .kana-segment { padding: 0; gap: 0; background: transparent; }
 .kana-pad .kana-segment button { min-height: 39px; font-size: 13px; }
-.kana-keys, .kana-edit-tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.kana-keys, .kana-edit-tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s8); }
 .kana-keys > button, .kana-edit-tools > button {
-  padding: 0; min-width: 0; min-height: 44px; background: #fff; color: #2d254a; border: 1px solid #e1d8ef;
+  padding: 0; min-width: 0; min-height: 44px; background: #fff; color: #2d254a; border: 0;
   border-radius: 8px; font-size: 22px; font-weight: 720; box-shadow: 0 2px 0 #ded5ee; touch-action: manipulation;
 }
 .kana-keys > button:hover, .kana-edit-tools > button:hover { background: #e8def9; }
 .kana-keys > button:active, .kana-edit-tools > button:active { transform: translateY(1px); box-shadow: none; }
-.kana-edit-tools { margin-top: 6px; }
+.kana-edit-tools { margin-top: var(--s8); }
 .kana-edit-tools > button { color: #483783; background: #eee7fa; font-size: 18px; }
 .lesson-screen.use-kana-pad .lesson-content { min-height: 175px; flex-basis: 175px; }
-.lesson-screen.use-kana-pad .lesson-prompt { padding-block: 9px; }
+.lesson-screen.use-kana-pad .lesson-prompt { padding-block: var(--s8); }
 @media (max-width: 680px) {
-  .lesson-screen.has-os-keyboard { min-height: var(--rail-visible-height); padding-bottom: 169px; }
+  .lesson-screen.has-os-keyboard { min-height: var(--rail-visible-height); padding-bottom: var(--reserve-native-answer); }
   .lesson-screen.has-os-keyboard .lesson-content {
     flex-basis: 120px; min-height: 110px; max-height: clamp(110px, calc(var(--rail-visible-height) - 228px), 320px);
-    padding-block: 9px;
+    padding-block: var(--s8);
   }
-  .lesson-screen.has-os-keyboard .lesson-prompt { padding-block: 5px; }
+  .lesson-screen.has-os-keyboard .lesson-prompt { padding-block: var(--s8); }
   .lesson-screen.has-os-keyboard .app-kr-word { font-size: clamp(21px, 6.7vw, 36px); }
-  .lesson-screen.has-os-keyboard .lesson-instruction { margin-bottom: 3px; font-size: 13px; }
-  .lesson-screen.has-os-keyboard .lesson-clue { margin-block: 3px 0; padding-block: 2px; }
+  .lesson-screen.has-os-keyboard .lesson-instruction { margin-bottom: 0; font-size: 13px; }
+  .lesson-screen.has-os-keyboard .lesson-clue { margin-block: 0; padding-block: 0; }
   .lesson-screen.has-os-keyboard .lesson-dock {
-    position: fixed; z-index: 6; bottom: var(--rail-visual-gap); inset-inline: 12px;
-    padding: 6px 0 8px; margin: 0;
+    position: fixed; z-index: 6; bottom: var(--rail-visual-gap); inset-inline: var(--s16);
+    padding: var(--s8) 0 var(--s8); margin: 0;
   }
-  .lesson-screen.has-os-keyboard .lesson-answer { gap: 5px; }
-  .lesson-screen.has-os-keyboard .lesson-answer input { min-height: 44px; padding-block: 5px; margin: 0; }
+  .lesson-screen.has-os-keyboard .lesson-answer { gap: var(--s8); }
+  .lesson-screen.has-os-keyboard .lesson-answer input { min-height: 44px; padding-block: var(--s8); margin: 0; }
   .lesson-screen.has-os-keyboard .answer-input-head button { min-height: 36px; }
-  .lesson-screen.has-os-keyboard .lesson-actions > button { min-height: 44px; padding-block: 4px; }
+  .lesson-screen.has-os-keyboard .lesson-actions > button { min-height: 44px; padding-block: var(--s8); }
   .lesson-screen.has-os-keyboard .native-key-hint { display: none; }
 }
 .kana-preview {
-  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; padding: 4px 8px; border-radius: 7px;
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--s8); padding: var(--s8); border-radius: 7px;
   background: #f3effb; color: #433579;
 }
 .kana-preview > span { font-size: 12px; font-weight: 780; white-space: nowrap; }
@@ -61,45 +61,45 @@
 .kana-preview.unfinished { background: #fff1e7; color: #7f4b32; }
 .kana-preview small { margin-inline-start: auto; color: inherit; font-size: 12px; }
 @media (max-width: 680px) {
-  .lesson-screen.has-os-keyboard:has(.kana-preview) { padding-bottom: 199px; }
-  .lesson-screen.has-os-keyboard .kana-preview { padding-block: 2px; }
+  .lesson-screen.has-os-keyboard:has(.kana-preview) { padding-bottom: var(--reserve-native-preview); }
+  .lesson-screen.has-os-keyboard .kana-preview { padding-block: 0; }
   .lesson-screen.has-os-keyboard .kana-preview output { font-size: 16px; }
 }
 
 .batch-card-shortcuts {
-  display: flex; gap: 8px 14px; align-items: center; justify-content: space-between; flex-wrap: wrap;
-  padding-top: 17px; margin-top: 16px; border-top: 1px solid var(--line);
+  display: flex; gap: var(--s8) var(--s16); align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding-top: var(--s16); margin-top: var(--s16); border-top: 0;
 }
 .batch-card-shortcuts button { min-height: 44px; }
 
 .spelling-choices {
-  display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-inline: contain;
-  padding: 2px 2px 5px; min-width: 0; max-width: 100%;
+  display: flex; gap: var(--s8); overflow-x: auto; overscroll-behavior-inline: contain;
+  padding: 0 0 var(--s8); min-width: 0; max-width: 100%;
 }
 .spelling-choices button {
-  flex: none; min-width: 46px; min-height: 44px; border: 1px solid #d9d0ec;
-  border-radius: 9px; padding: 5px 10px; background: #f5f1fc; color: #322659;
+  flex: none; min-width: 46px; min-height: 44px; border: 0;
+  border-radius: 9px; padding: var(--s8); background: #f5f1fc; color: #322659;
   white-space: nowrap; font-size: 16px;
 }
 .spelling-choices button:hover { background: #e9e1fa; }
 .spelling-choices .keep-kana { font-size: 13px; background: white; }
 @media (max-width: 680px) {
-  .lesson-screen.has-os-keyboard:has(.spelling-choices) { padding-bottom: 248px; }
-  .spelling-choices { padding-bottom: 2px; }
+  .lesson-screen.has-os-keyboard:has(.spelling-choices) { padding-bottom: var(--reserve-native-candidates); }
+  .spelling-choices { padding-bottom: 0; }
 }
 
-.shelf-kana { margin-top: 6px; }
-.word-shelf .spelling-choices { margin-top: 4px; }
+.shelf-kana { margin-top: var(--s8); }
+.word-shelf .spelling-choices { margin-top: var(--s8); }
 
 .flick-pad { width: min(100%, 294px); margin-inline: auto; }
-.flick-pad .flick-keys { position: relative; isolation: isolate; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.flick-pad .flick-keys { position: relative; isolation: isolate; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s8); }
 .flick-keys > button { position: relative; touch-action: none; min-height: 44px; user-select: none; }
 .flick-directions {
   position: absolute; z-index: 8; pointer-events: none; width: 152px; height: 116px;
   bottom: calc(100% + 16px);
   left: clamp(76px, var(--flick-x), calc(100% - 76px)); transform: translateX(-50%); display: grid;
   grid-template: '. up .' 1fr 'left tap right' 1fr '. down .' 1fr / 1fr 1fr 1fr;
-  background: white; border: 1px solid #d9d0ec; border-radius: 11px; padding: 3px;
+  background: white; border: 0; border-radius: 11px; padding: 0;
   box-shadow: 0 8px 22px #322a5555; color: #2d254a; font-size: 27px; font-weight: 760; line-height: 1;
 }
 .flick-directions span { display: grid; place-items: center; border-radius: 6px; }
@@ -111,10 +111,10 @@
 .answer-conversion, .answer-preview-slot, .answer-candidate-slot { display: contents; }
 .fixed-conversion { display: grid; grid-template-rows: 29px 47px; min-width: 0; }
 .fixed-conversion .answer-preview-slot, .fixed-conversion .answer-candidate-slot { display: block; min-width: 0; }
-.fixed-conversion .kana-preview { flex-wrap: nowrap; align-items: center; min-height: 26px; padding-block: 1px; }
+.fixed-conversion .kana-preview { flex-wrap: nowrap; align-items: center; min-height: 26px; padding-block: 0; }
 .fixed-conversion .kana-preview output { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fixed-conversion .kana-preview small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fixed-conversion .spelling-choices { padding-block: 1px 2px; scrollbar-width: none; }
+.fixed-conversion .spelling-choices { padding-block: 0; scrollbar-width: none; }
 .lesson-screen.use-kana-pad {
   height: max(540px, 100dvh); min-height: 0;
 }
@@ -123,10 +123,10 @@
 }
 .lesson-screen.use-kana-pad .lesson-dock { flex: none; position: static; }
 @media (max-height: 690px) and (max-width: 680px) {
-  .lesson-screen.use-kana-pad { gap: 5px; }
-  .lesson-screen.use-kana-pad .lesson-content { padding: 9px; }
-  .lesson-screen.use-kana-pad .lesson-instruction { margin-bottom: 4px; font-size: 13px; }
+  .lesson-screen.use-kana-pad { gap: var(--s8); }
+  .lesson-screen.use-kana-pad .lesson-content { padding: var(--s8); }
+  .lesson-screen.use-kana-pad .lesson-instruction { margin-bottom: var(--s8); font-size: 13px; }
   .lesson-screen.use-kana-pad .app-kr-word { font-size: clamp(23px, 7vw, 34px); }
-  .lesson-screen.use-kana-pad .lesson-dock { padding-top: 7px; }
-  .lesson-screen.use-kana-pad .lesson-answer { gap: 4px; }
+  .lesson-screen.use-kana-pad .lesson-dock { padding-top: var(--s8); }
+  .lesson-screen.use-kana-pad .lesson-answer { gap: var(--s8); }
 }

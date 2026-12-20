@@ -2,6 +2,11 @@ import type { Viewport } from 'next';
 import RegisterInstallation from './register-installation';
 import './style.css';
 import './train.css';
+import './rail-kanji.css';
+import './kanji-details.css';
+import './kana-pad.css';
+import './station-workspaces.css';
+import './liquid-glass.css';
 
 export const metadata = {
   icons: { icon: '/icons/haru-192.png', apple: '/icons/haru-192.png' },
@@ -9,7 +14,7 @@ export const metadata = {
   description: '목표 급수에 맞춰 오늘의 새 단어 카드와 복습 퀴즈를 학습하세요.',
 };
 
-export const viewport: Viewport = { themeColor: '#5140a7' };
+export const viewport: Viewport = { themeColor: '#f2f3f9' };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return <html lang="ko"><body>

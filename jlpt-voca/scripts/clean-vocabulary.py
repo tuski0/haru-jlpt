@@ -207,6 +207,10 @@ def build(source,output):
     reviewed_forms = json.loads(reviewed_forms_file.read_text(encoding='utf8')) if reviewed_forms_file.exists() else []
     reviewed_forms_by_id = {item['id']: item for item in reviewed_forms}
     require(len(reviewed_forms)==len(reviewed_forms_by_id), 'repeated spelling audit card ID')
+    # Canonical display is edited only for reviewed IDs, not by a global kanji-to-kana rule.
+    preferred_rows = json.loads(Path(__file__).with_name('preferred-spellings.json').read_text(encoding='utf8'))
+    preferred = {row['id']:row for row in preferred_rows}
+    require(len(preferred_rows)==len(preferred), 'duplicate preferred spelling ID')
     for i,w in by_row.items():
         if w['id'] in removed:
             continue
@@ -255,6 +259,16 @@ def build(source,output):
             require(w['w']==forms['w'] and w['r']==forms['r'], ('spelling audit drift',w['id']))
             w['spellings']=unique([w['w'], *w.get('spellings',[]), *forms['alsoAccept']])
             categories.append('reviewedSpellings')
+        pick = preferred.get(w['id'])
+        if pick is not None:
+            require((w['w'], w['r'])==(pick['old'],pick['reading']), ('preferred spelling drift',w['id']))
+            require(w['w']!=pick['new'] and not w.get('readingOnly'), ('invalid preferred form',w['id']))
+            original_forms=w.get('spellings') or [w['w']]
+            w['sourceHeadword'], w['w'] = w['w'], pick['new']
+            w['spellings'] = unique([w['w'], *pick.get('alsoAccept',[]), *original_forms])
+            if pick.get('note'):
+                w['note']=pick['note']
+            categories.append('preferredSpelling')
         if i in READING_ONLY:
             w['readingOnly']=True
             categories.append('readingOnly')
@@ -271,6 +285,7 @@ def build(source,output):
     check(clean)
     require(set(audit_by_id)==set(changes.get('fullReview',[])), 'audit metadata unmatched')
     require(set(reviewed_forms_by_id)==set(changes.get('reviewedSpellings',[])), 'spelling audit metadata unmatched')
+    require(set(preferred)==set(changes.get('preferredSpelling',[])), 'preferred spelling ID missing')
     live = {w['id']:w for w in clean}
     require(removed.isdisjoint(live) and set(live)|removed==set(by_id), 'partial ID coverage')
     require(set(aliases.values())<=set(live) and not set(aliases)&set(mapping['retired']), 'invalid alias')
