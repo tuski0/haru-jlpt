@@ -1,5 +1,6 @@
 'use client';
 
+import { RATING_UNDO_MS, RatingUndoContext, type Rating } from './rating-undo';
 import { googleEnabled } from '../lib/google-login';
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -229,7 +230,7 @@ function StudyHome({ client, session, accountPanel, onLocal }: {
         {tab === 'batch' && !lessonFocus && <div className="view-intro batch-intro"><button className="app-text-btn" onClick={() => changeTab('library')}>← 단어장</button><h1>30개 묶음</h1></div>}
         {tab === 'kanji' && <RailKanji account={session?.user.id} cloud={client} onFocus={setLessonFocus} />}
         <Study key={level} client={client} session={session} level={level} tab={tab} onBusyChange={setBusy} onFocus={setLessonFocus} onBatch={() => changeTab('batch')} onLibrary={() => changeTab('library')} onTest={() => changeTab('test')} onStudy={() => changeTab('daily')} onHistory={() => changeTab('history')} onProfile={() => changeTab('profile')} accountPanel={accountPanel} onLocal={onLocal} />
-        {tab === 'library' && <footer className="rail-footer"><p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p></footer>}
+        {tab === 'library' && !lessonFocus && <footer className="rail-footer"><p>단어 {data.words.length.toLocaleString('ko-KR')}개 · <a href={data.source.sourceNotice}>원본 자료 및 사용 조건</a> · 비공식 급수 및 AI 번역</p></footer>}
       </main>
     </StudySettings.Provider>
   );
@@ -266,6 +267,15 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   const [resumeExplanation, setResumeExplanation] = useState(false);
   const [testOpen, setTestOpen] = useState<Scope>();
   const [quickFeedback, setFeedback] = useState<BatchFeedback>();
+  type Checkpoint = Rating & { scope: 'daily' | 'batch'; before: DailyProgress; after: DailyProgress; expires: number };
+  const [ratingUndo, setRatingUndo] = useState<Checkpoint>();
+  useEffect(() => {
+    if (!ratingUndo) return;
+    const timer = window.setTimeout(() => setRatingUndo(previous => previous === ratingUndo ? undefined : previous),
+      Math.max(0, ratingUndo.expires - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [ratingUndo]);
+  useEffect(() => { setRatingUndo(undefined); }, [tab]);
   const mutation = useRef(false);
   const userId = session?.user.id;
   const levelWords = useMemo(() => wordsForLevel(data.words, level), [level]);
@@ -338,6 +348,9 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   }, [record, level, client, userId, day, historyChange, otherRemoteDays]);
 
   function reloadProgress() {
+    setRatingUndo(undefined);
+    setResumeExplanation(false);
+    onFocus(false);
     setError('');
     setRecord(undefined);
     setBatchPaused(false);
@@ -346,7 +359,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     setLoadKey(key => key + 1);
   }
 
-  async function mutate(getNext: () => Promise<DailyProgress> | DailyProgress): Promise<boolean> {
+  async function mutate(getNext: () => Promise<DailyProgress> | DailyProgress, rating?: Rating & { scope: 'daily' | 'batch' }): Promise<boolean> {
     if (!record || mutation.current) return false;
     mutation.current = true;
     setSaving(true);
@@ -357,9 +370,12 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
       const next = carryCatalogAliases(await getNext(), catalogHistory.aliases);
       writing = next !== record.state;
       if (next === record.state) return true;
+      // Only a committed rating may be undone; never queue or persist a snapshot.
+      const committed = () => setRatingUndo(rating ? { ...rating, before: record.state, after: next, expires: Date.now() + RATING_UNDO_MS } : undefined);
       if (!client || !userId) {
         writeLocalProgress(level, next);
         setRecord({ state: next, version: null });
+        committed();
         return true;
       }
       const table = client.from('study_progress');
@@ -374,6 +390,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
       }
       if (error) throw new Error(retryWord);
       setRecord({ state: next, version: data.version });
+      committed();
       recordServerSave(userId, 'words');
       return true;
     } catch (error) {
@@ -509,7 +526,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
       const next = classifyWord(progress, ids, known, date);
       complete = progress.phase !== 'home' && next.phase === 'home';
       return finishWordbookLesson(progress, next, ids, date, canAsk);
-    })) {
+    }, current ? { scope: 'batch', word: current.w, known } : undefined)) {
       if (complete) setTestOpen('batch');
     }
   }
@@ -531,6 +548,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   }
 
   function pauseTest() {
+    setRatingUndo(undefined);
     setFeedback(undefined);
     setTestOpen(undefined);
     if (scope === 'batch') { setBatchPaused(true); onLibrary(); }
@@ -545,15 +563,37 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     pauseTest();
 
   }
-  const wrapDailyMutation = (getNext: () => Promise<DailyProgress> | DailyProgress) =>
-    mutate(async () => finishDailyLesson(progress, await getNext(), canAsk));
+  const wrapDailyMutation = (getNext: () => Promise<DailyProgress> | DailyProgress, rating?: Rating) =>
+    mutate(async () => finishDailyLesson(progress, await getNext(), canAsk), rating && { ...rating, scope: 'daily' });
+
+  async function undoRating() {
+    if (!ratingUndo || ratingUndo.scope !== tab || ratingUndo.after !== progress || Date.now() >= ratingUndo.expires) return;
+    // Remote undo goes through the same version-checked write as grading.
+    // A local tab may have advanced separately: don't overwrite its newer session.
+    if (await mutate(() => {
+      if ((!client || !userId) && window.localStorage.getItem(localProgressKey + ':' + level) !==
+          JSON.stringify({ version: 1, state: ratingUndo.after })) {
+        throw new Error('다른 기기 또는 탭에서 학습 기록이 바뀌었습니다. 최신 기록을 불러와 주세요.');
+      }
+      return ratingUndo.before;
+    })) {
+      setFeedback(undefined);
+      if (testOpen) {
+        setTestOpen(undefined);
+        if (ratingUndo.scope === 'daily') setResumeExplanation(true);
+        else setBatchPaused(false);
+      }
+    }
+  }
 
   const clash = error.startsWith('다른 기기');
   const disabled = saving || clash;
   const hint = quizWord && hints.get(quizWord.id)?.hint;
+  const undoControl = ratingUndo && ratingUndo.scope === tab && ratingUndo.after === progress
+    ? { word: ratingUndo.word, known: ratingUndo.known, disabled, onUndo: () => { void undoRating(); } } : null;
 
   return (
-    <>
+    <RatingUndoContext.Provider value={undoControl}>
       {error && <div className={syncStyles.exception} role="alert">
         <strong>{error}</strong>
         {error === retryWord && <span>같은 동작을 한 번 더 해 주세요.</span>}
@@ -567,7 +607,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
             onSubmit={submitBatch} onNext={closeBatchFeedback} /> :
         <VocabOutcome scope={scope} run={run} result={run ? run.result : progress.tests?.at(-1)} level={level} words={wordsById}
           onFocus={onFocus} onLeave={leaveOutcome} onRetry={scope === 'standalone' ? ids => { void startQuiz(ids, Math.min(ids.length, prefs.testSize), undefined, true); } : undefined} />)
-        : tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={wrapDailyMutation} onCourse={showDailyCourse} resumeExplanation={resumeExplanation} clearResume={setResumeExplanation} checkAnswer={checkAnswer} onFocus={onFocus} studyDays={studyDays} day={day} onTodayTest={startToday} /> : tab === 'library' ? <RailLibrary level={level} words={dailyWords} progress={progress} onBatch={openWordbook} /> : tab === 'profile' ? <><RailProfile level={level} local={!client} showHistory={onHistory} />{accountPanel}{importPanel}</> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} back={onProfile} /> : tab === 'test' ? (
+        : tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={wrapDailyMutation} onCourse={showDailyCourse} resumeExplanation={resumeExplanation} clearResume={setResumeExplanation} onPauseRating={() => setRatingUndo(undefined)} checkAnswer={checkAnswer} onFocus={onFocus} studyDays={studyDays} day={day} onTodayTest={startToday} /> : tab === 'library' ? <RailLibrary level={level} words={dailyWords} progress={progress} onBatch={openWordbook} onFocus={onFocus} /> : tab === 'profile' ? <><RailProfile level={level} local={!client} showHistory={onHistory} />{accountPanel}{importPanel}</> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} back={onProfile} /> : tab === 'test' ? (
           <RailTest level={level} pools={pools} today={todayTest} words={wordsById} saved={quiz} awaitingExplanation={Boolean(progress.quizExplanation)} last={progress.tests?.at(-1)} batches={pendingTests}
             busy={disabled} onStudy={onStudy} resumeCourse={progress.courses?.daily?.day === day && (progress.courses.daily.quiz || progress.courses.daily.explanation) ? () => { if (progress.daily?.session?.explanation) { setResumeExplanation(true); onStudy?.(); } else showDailyCourse(); } : undefined} resume={() => void resumeQuiz()}
             discard={() => { if (quiz?.kind === 'practice') void mutate(() => ({ ...progress, quiz: null, quizExplanation: undefined })); }}
@@ -605,6 +645,6 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
           </button>
         </>
       )}
-    </>
+    </RatingUndoContext.Provider>
   );
 }

@@ -1,3 +1,4 @@
+import { RatingUndoSlot, type Rating } from './rating-undo';
 import { displayedMeaning, displayedReading } from '../lib/vocabulary';
 import { useCorrectAdvance } from './use-correct-advance';
 import { useEffect, useMemo, useState } from 'react';
@@ -22,7 +23,7 @@ type DailyProps = {
   progress: DailyProgress;
   busy: boolean;
   canReview: (id: string) => boolean;
-  mutate: (getNext: () => Promise<DailyProgress> | DailyProgress) => Promise<boolean>;
+  mutate: (getNext: () => Promise<DailyProgress> | DailyProgress, rating?: Rating) => Promise<boolean>;
   checkAnswer: (word: Word, input: string, mode?: AnswerMode) => Promise<Grade>;
   onFocus: (open: boolean) => void;
   studyDays: readonly string[];
@@ -31,6 +32,7 @@ type DailyProps = {
   onCourse: () => void;
   resumeExplanation: boolean;
   clearResume: (value: boolean) => void;
+  onPauseRating: () => void;
 };
 
 const dateLabel = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
@@ -70,7 +72,7 @@ function RouteStamp({ complete = false }: { complete?: boolean }) {
   </span>;
 }
 
-export default function RailDaily({ level, words, archivedWords, progress, busy, canReview, mutate, checkAnswer, onFocus, studyDays, day, onTodayTest, onCourse, resumeExplanation, clearResume }: DailyProps) {
+export default function RailDaily({ level, words, archivedWords, progress, busy, canReview, mutate, checkAnswer, onFocus, studyDays, day, onTodayTest, onCourse, resumeExplanation, clearResume, onPauseRating }: DailyProps) {
   const [open, setOpen] = useState(false);
   const [showMisses, setShowMisses] = useState(false);
   const [shortFeedback, setFeedback] = useState<DailyAnswer>();
@@ -101,6 +103,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
     if (!open || busy) return;
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing) return;
+      onPauseRating();
       setOpen(false);
       setShowMisses(false);
       onFocus(false);
@@ -108,18 +111,19 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
     };
     window.addEventListener('keydown', onEscape);
     return () => window.removeEventListener('keydown', onEscape);
-  }, [busy, open, onFocus]);
+  }, [busy, open, onFocus, onPauseRating]);
 
   useEffect(() => {
     if (!resumeExplanation) return;
     clearResume(false);
-    if (!active?.explanation) return;
+    if (!active || (active.finished && !active.explanation)) return;
     setOpen(true);
     onFocus(true);
     window.scrollTo(0, 0);
-  }, [active?.explanation, resumeExplanation, clearResume, onFocus]);
+  }, [active, resumeExplanation, clearResume, onFocus]);
 
   function leave() {
+    onPauseRating();
     setOpen(false);
     setShowMisses(false);
     onFocus(false);
@@ -148,7 +152,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
       const next = newWord ? advanceDailyNew(progress, localDay(), !remembered) : advanceReviewCard(progress, localDay(), remembered);
       finished = Boolean(next.daily?.session?.finished && !next.daily.session.extra);
       return next;
-    })) {
+    }, { word: card.w, known: remembered })) {
       if (finished) onCourse();
     }
   }
@@ -192,7 +196,6 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
           <span><b>{streak}</b>일 연속 학습</span>
         </div>
       </div>
-      <StreakWeek days={studyDays} today={day} />
       <section className="mission-card" aria-labelledby="mission-title">
         <div className={`route-hero ${styles.hero}`} style={{ backgroundColor: route.sky }}>
           <RailLandscape level={level} />
@@ -206,6 +209,11 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
           </div>
         </div>
         <div className="mission-body">
+          {(total > 0 || waitingTest) && (
+            <button type="button" className={`app-primary mission-action ${styles.departureButton}`} onClick={() => board()} disabled={busy}>
+              {waitingTest ? '이어서 학습' : revisit ? '학습 결과 보기' : openSession ? '이어서 학습' : '학습 시작'}<RailIcon name="arrow" />
+            </button>
+          )}
           <ol className={`lesson-stops ${styles.stops}`} aria-label="오늘의 학습 순서">
             {waitingTest && course ? <>
               <li data-stop="1" className="reached"><div><strong>카드 · 복습</strong><span>완료</span></div></li>
@@ -222,9 +230,6 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
             </>}
           </ol>
           {(total > 0 || waitingTest) && <>
-          <button className="app-primary mission-action" onClick={() => board()} disabled={busy}>
-            {waitingTest ? '이어서 학습' : revisit ? '학습 결과 보기' : openSession ? '이어서 학습' : '학습 시작'}<RailIcon name="arrow" />
-          </button>
           {revisit && !waitingTest && !ownCourse && onTodayTest && <button type="button" className="app-secondary recall-more" disabled={busy} onClick={onTodayTest}>오늘 배운 단어 테스트 <RailIcon name="arrow" /></button>}
           {!waitingTest && remaining > 0 && <button className="app-secondary recall-more" onClick={() => board(true)} disabled={busy}>
             {remaining > DAILY_REVIEW_LIMIT ? `남은 복습 ${remaining}개 중 ${DAILY_REVIEW_LIMIT}개 더 풀기` : `남은 복습 ${remaining}개 더 풀기`}
@@ -233,6 +238,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
         </div>
       </section>
       <p className="learn-note"><RailIcon name="repeat" />{oldSession ? '지난 학습에서 멈춘 곳부터 이어져요.' : waitingTest ? '풀던 테스트 문항부터 이어져요.' : !total ? '복습할 때가 되면 여기에 표시돼요.' : revisit ? '이번 학습 기록을 저장했어요.' : onNew ? '모른 단어만 복습한 뒤, 배운 순서대로 타이핑해요.' : '복습 뒤에는 배운 순서대로 타이핑해요.'}</p>
+      <StreakWeek days={studyDays} today={day} />
     </section>;
   }
 
@@ -249,6 +255,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
   if (showResult) return <section className="lesson-screen lesson-complete">
     <div className="lesson-top complete-top"><span>학습 결과</span><span>{level}</span></div>
     <div className="complete-content">
+      <RatingUndoSlot />
       <RouteStamp complete />
       <p className="view-kicker">오늘의 학습 완료</p>
       <h1>한 역 더 도착!</h1>
@@ -269,6 +276,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
 
   const label = <div className="quiz-meta">
     <div className={quiz ? 'lesson-type is-quiz' : 'lesson-type'}><RailIcon name={quiz ? 'quiz' : 'card'} /> {quiz ? '복습 퀴즈' : newWord ? '새 단어 카드' : '복습 카드'}</div>
+    {quiz && <RatingUndoSlot />}
     {newWord && !!active.reviewIds.length && <span className="queued-count">복습 대기 {active.reviewIds.length}개</span>}
   </div>;
   return <section className={[

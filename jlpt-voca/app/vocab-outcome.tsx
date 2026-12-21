@@ -1,3 +1,4 @@
+import { RatingUndoSlot } from './rating-undo';
 import { useEffect } from 'react';
 import type { CourseRun, Scope } from '../lib/study-cycle';
 import type { TestResult } from '../lib/progress';
@@ -23,6 +24,7 @@ export default function VocabOutcome({ scope, run, result, level, words, onFocus
     <div className="complete-content">
       <p className="view-kicker">{scope === 'daily' ? '오늘의 학습 완료' : scope === 'batch' ? '단어장 학습 완료' : '테스트 완료'}</p>
       <h1>{scope === 'daily' ? '한 역 더 도착!' : scope === 'batch' ? '한 묶음을 마쳤어요!' : '테스트를 마쳤어요.'}</h1>
+      <RatingUndoSlot />
       <dl className="complete-score">
         {run && <div><dt>카드</dt><dd>{run.cards}개</dd></div>}
         {!!run?.reviewed && <div><dt>복습</dt><dd>{run.reviewed}개</dd></div>}

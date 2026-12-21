@@ -11,6 +11,7 @@ import { WordIssueLink } from './answer-feedback';
 import SpellingChoices from './spelling-choices';
 import { legacyUrl, RailIcon } from './rail-design';
 import { StationHeading } from './station-heading';
+import FilteredCardPractice from './filtered-card-practice';
 
 const PAGE_SIZE = 30;
 const normalizeSearch = (value: string) => value
@@ -23,7 +24,7 @@ const filters = [
   { id: 'all', label: '전체' }, { id: 'learned', label: '학습한 단어' }, { id: 'difficult', label: '어려운 단어' },
 ] as const;
 
-export function RailLibrary({ level, words, progress, onBatch }: { level: Level; words: Word[]; progress: DailyProgress; onBatch: () => void }) {
+export function RailLibrary({ level, words, progress, onBatch, onFocus }: { level: Level; words: Word[]; progress: DailyProgress; onBatch: () => void; onFocus: (active: boolean) => void }) {
   const [query, setQuery] = useState('');
   const [composing, setComposing] = useState(false);
   const [selected, setSelected] = useState(false);
@@ -39,6 +40,8 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
   }
   const [filter, setFilter] = useState<(typeof filters)[number]['id']>('all');
   const [page, setPage] = useState(0);
+  const [practice, setPractice] = useState<Word[] | null>(null);
+  const practiceButton = useRef<HTMLButtonElement>(null);
   const listHeading = useRef<HTMLDivElement>(null);
   const [hideMeanings, setHideMeanings] = useState(false);
   const [revealed, setRevealed] = useState<string>();
@@ -70,12 +73,16 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
     setPage(next); setRevealed(undefined);
     requestAnimationFrame(() => listHeading.current?.focus());
   }
+  if (practice) return <FilteredCardPractice words={practice} onFocus={onFocus} close={() => {
+    setPractice(null);
+    requestAnimationFrame(() => (practiceButton.current ?? listHeading.current)?.focus());
+  }} />;
   return <div className="rail-library station-workspace">
     <StationHeading number="03" name={`${level} · ${words.length.toLocaleString('ko-KR')}개`} title="단어장">
-      <button type="button" className="shelf-batch-shortcut" onClick={onBatch}>
+      {filter !== 'difficult' && <button type="button" className="shelf-batch-shortcut" onClick={onBatch}>
         <span><RailIcon name="layers" />30개 묶음 학습</span>
         <strong>{progress.phase !== 'home' || progress.courses?.batch?.quiz || progress.courses?.batch?.explanation ? '학습 이어가기' : '카드 학습 시작'} <RailIcon name="arrow" /></strong>
-      </button>
+      </button>}
     </StationHeading>
     <section className="app-sheet word-shelf" aria-label="단어 검색과 목록">
       <div className="shelf-tools">
@@ -95,6 +102,12 @@ export function RailLibrary({ level, words, progress, onBatch }: { level: Level;
           setRevealed(undefined); setFilter(item.id); setPage(0);
         }}>{item.label}<span className="filter-tally">{counts[item.id].toLocaleString('ko-KR')}</span></button>)}
       </div>
+      {filter === 'difficult' && results.length > 0 && <div className="shelf-filtered-practice">
+        <button type="button" ref={practiceButton} className="app-primary" onClick={() => setPractice(results)}>
+          <RailIcon name="card" /> {needle ? '검색한 단어' : '어려운 단어'} {results.length.toLocaleString('ko-KR')}개 카드로 복습
+        </button>
+        <small>자유 복습은 진도와 복습 일정을 바꾸지 않아요.</small>
+      </div>}
       <div className="section-split shelf-summary" ref={listHeading} tabIndex={-1}>
         <div className="shelf-ranges">
           <div className="shelf-count" role="status">{results.length.toLocaleString('ko-KR')}개 {needle ? '검색 결과' : '단어'}</div>

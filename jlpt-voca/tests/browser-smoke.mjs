@@ -304,6 +304,23 @@ try {
   await click('목표 급수');
   await body('0일 연속 학습');
   await assertWeek(0, false);
+  for (const [width, height] of [[320, 568], [390, 844], [1280, 800]]) {
+    await changeViewport(width, height);
+    await until(`Primary study action must be visible before the calendar at ${width}px`, () => evaluate(`(() => {
+      const button = document.querySelector('.mission-action');
+      const steps = document.querySelector('.lesson-stops');
+      const calendar = document.querySelector('${weekSelector}');
+      if (!button || !steps || !calendar) return false;
+      const box = button.getBoundingClientRect();
+      const nav = document.querySelector('.rail-nav')?.getBoundingClientRect();
+      const navTop = nav && nav.top > innerHeight / 2 ? nav.top : innerHeight;
+      return box.top >= 0 && box.bottom <= navTop &&
+        box.bottom < steps.getBoundingClientRect().top &&
+        box.bottom < calendar.getBoundingClientRect().top;
+    })()`));
+  }
+  await changeViewport(390, 844);
+
   await verifyWeekHierarchy(false);
   await body('새 단어 20개');
   await enterTest();
@@ -485,6 +502,21 @@ try {
     return d.toISOString().slice(0, 10);
   };
   const hard = '모르는 단어', easy = '아는 단어';
+  // The full checkpoint includes first-pass flags, the one due queue, positions,
+  // and any per-course/streak side effects. It never persists an undo slot.
+  const undoBaseline = await readSaved();
+  await click(hard); await lessonCount('2 / 10'); await click('실행 취소');
+  await lessonCount('1 / 10'); assert.deepEqual(await readSaved(), undoBaseline);
+  assert.equal(await evaluate("document.body.innerText.includes('실행 취소')"), false);
+  await click(easy); await body('실행 취소');
+  await until('Expired rating still offers undo', () => evaluate("!document.body.innerText.includes('실행 취소')"), 130);
+  await click(hard); await lessonCount('3 / 10');
+  await click('실행 취소'); await lessonCount('2 / 10');
+  assert.equal(await evaluate("document.body.innerText.includes('실행 취소')"), false);
+  assert.equal(Boolean((await readSaved()).difficult[firstLesson.newIds[1]]), false);
+  // Restore this test fixture so subsequent full-cycle checks start on card one.
+  await evaluate(`localStorage.setItem('haru-jlpt-train-local-v1:N5', ${JSON.stringify(JSON.stringify({version:1,state:undoBaseline}))})`);
+  await call('Page.reload'); await body('이어서 학습'); await click('이어서 학습'); await lessonCount('1 / 10');
   const noSchedule = async () => assert.equal(await evaluate(`document.querySelector('.recall-actions time, .word-due') === null && !/내일|[0-9]+일 뒤|다음 복습일/.test(document.body.innerText)`), true);
   // Only these first-pass misses enter the second test, before any date is assigned.
   const dueWords = ['会う', '青', '青い'];
@@ -900,6 +932,15 @@ try {
       await enterBatch(); await body('단어장 · 새 단어 카드'); await hints(false, false);
       await click('발음 보기'); await hints(true, false);
     }
+    if (i === n4BatchLength - 1) {
+      const before = await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N4')).state");
+      await click(easy); await body('30개 묶음 입력 테스트'); await click('실행 취소');
+      await body('단어장 · 새 단어 카드'); await lessonCount(`${n4BatchLength} / ${n4BatchLength}`);
+      assert.deepEqual(await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N4')).state"), before);
+      // A new page must restore the committed undo, never the cancelled test.
+      await call('Page.reload'); await body('오늘의 학습'); await enterBatch();
+      await lessonCount(`${n4BatchLength} / ${n4BatchLength}`);
+    }
     await click(i === 0 ? hard : easy);
   }
   await body('30개 묶음 입력 테스트');
@@ -968,11 +1009,24 @@ try {
   for (let i=0; i<10; i++) { await click('아는 단어'); }
   await body('복습 카드'); await body(symbol.w);
   assert.equal(await evaluate("document.querySelector('#rail-answer')"), null);
+  const beforeFinalReview = await n2();
+  await click('모르는 단어'); await body('오늘 배운 단어 테스트'); await click('실행 취소');
+  await body('복습 카드'); await body(symbol.w);
+  assert.deepEqual(await n2(), beforeFinalReview); // due, streak, and the auto-created typing run
   await click('발음 보기'); await hints(true, false); await body('ばつ'); await click('아는 단어');
   await body('오늘 배운 단어 테스트');
   assert.ok(!(await n2()).courses.daily.quiz.ids.includes(symbol.id));
 
-  console.log('Chromium production smoke passed: installable standalone manifest and icons; 320/390/430/681/768/1280/1440 layouts; same-order daily typing, direct retry, streak across levels, My Page history, legacy test resume, wordbook meaning cover; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling, configured kana pad and auto-conversion, 50-question and 50-card sessions; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued; second tests only for first-pass misses, hidden schedules, no repeated retries, 30-card completion and daily integration.');
+  // A newer guest write from another tab must not be overwritten by undo.
+  const competing = await evaluate(`(() => {const k='haru-jlpt-train-local-v1:N2'; const p=JSON.parse(localStorage.getItem(k)); p.state.learned.concurrent=true; localStorage.setItem(k,JSON.stringify(p)); return p.state;})()`);
+  await click('실행 취소'); await body('다른 기기 또는 탭에서 학습 기록이 바뀌었습니다.');
+  assert.deepEqual(await n2(), competing);
+  await click('최신 기록 불러오기'); await body('오늘의 학습');
+  assert.ok(await evaluate("!!document.querySelector('.rail-nav')"));
+
+  await (await import('./browser-filtered-practice.mjs')).filteredPractice({ dataset, evaluate, call, until, body, click, lessonCount, hints, typeText, level });
+
+  console.log('Chromium production smoke passed: installable standalone manifest and icons; 320/390/430/681/768/1280/1440 layouts; same-order daily typing, direct retry, streak across levels, My Page history, legacy test resume, wordbook meaning cover; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling, configured kana pad and auto-conversion, 50-question and 50-card sessions; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued; second tests only for first-pass misses, hidden schedules, no repeated retries, 30-card completion, daily integration, last-card undo, stale-tab protection, and filtered difficult-word practice.');
 } finally {
   ws?.close();
   browser.kill();

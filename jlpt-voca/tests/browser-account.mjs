@@ -102,6 +102,12 @@ const fixture=httpServer(async (req,res)=>{
   if(table==='kanji_progress'){marks.set(change.glyph,change.mark);reply(201);return;}
   if(table==='kanji_position'){position={...position,...change};reply(201);return;}
   if(table==='study_progress'){
+    if(req.method==='PATCH'){
+      const level=endpoint.searchParams.get('level')?.slice(3);
+      const old=study.get(level);
+      if(endpoint.searchParams.get('user_id')!=='eq.'+user || !old || endpoint.searchParams.get('version')!=='eq.'+old.version){reply(200,[]);return;}
+      study.set(level,{...old,...change});reply(200,[{version:change.version}]);return;
+    }
     if(study.has(change.level)){reply(409,{code:'23505'});return;}
     study.set(change.level,change);reply(201,[{version:change.version}]);return;
   }
@@ -179,6 +185,16 @@ try {
   await until('Fresh browser did not restore cursor',()=>evaluate("document.querySelector('.joyo-plan .app-primary').innerText.includes('二')"));
   assert.equal(await evaluate("localStorage.getItem('haru-jlpt-kanji-mark-v2:"+user+":一')"),'review');
   assert.equal(await evaluate("localStorage.getItem('haru-jlpt-kanji-mark-v2:"+user+":月')"),'seen');
+  // Word ratings save immediately; undo itself is a new version-checked write.
+  await click('학습'); await body('오늘의 학습'); await click('학습 시작'); await body('새 단어 카드');
+  const startRow=structuredClone(study.get('N5'));
+  await click('모르는 단어'); await body('실행 취소'); await click('실행 취소');
+  await until('Server did not commit the undo',()=>study.get('N5').version===startRow.version+2);
+  assert.deepEqual(study.get('N5').state,startRow.state);
+  await click('아는 단어'); await body('실행 취소');
+  const competitor=structuredClone(study.get('N5'));competitor.version++;competitor.state.learned.elsewhere=true;
+  study.set('N5',competitor);await click('실행 취소');await body('다른 기기에서 학습 기록이 바뀌었습니다.');
+  assert.deepEqual(study.get('N5'),competitor);
   console.log('Chromium: disabled Google stays in guest, explicit import, stale grade import conflict, quiet successful saves, failure vs queued copy, confirmed receipt, no guest kanji upload, independent marks, saved cursor, offline retry and fresh storage restore passed (fixture Auth/Data API, no real OAuth).');
 } finally {
   fixture.closeAllConnections(); fixture.close();

@@ -132,3 +132,7 @@
 }
 .shelf-word-flag { display: inline-block; margin-top: 0; color: #8a391c; font-size: 11px; font-style: normal; }
 .rail-kanji .joyo-shortcuts { margin-bottom: var(--s16); }
+
+.rail-library .shelf-filtered-practice { display: grid; gap: var(--s8); margin-block: var(--s16); }
+.rail-library .shelf-filtered-practice button { display: flex; gap: var(--s8); align-items: center; justify-content: center; }
+.rail-library .shelf-filtered-practice small { color: var(--muted); text-align: center; }

@@ -1,0 +1,23 @@
+.slot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s8);
+  color: var(--muted);
+  font-size: .875rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.slot[data-reserved="true"] { min-height: 44px; }
+.status { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.slot .action {
+  flex: none;
+  min-height: 44px;
+  padding: 0 var(--s8);
+  border: none;
+  background: transparent;
+  color: var(--violet-dark);
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+}

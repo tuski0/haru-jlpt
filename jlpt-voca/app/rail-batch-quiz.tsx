@@ -1,4 +1,5 @@
 import { useCorrectAdvance } from './use-correct-advance';
+import { RatingUndoSlot } from './rating-undo';
 import { useEffect } from 'react';
 import { requiresKanjiSpelling, type AnswerMode } from '../lib/japanese';
 import type { Grade } from '../lib/progress';
@@ -75,6 +76,7 @@ export default function RailBatchQuiz({ guided, title, word, feedback, index, co
     <div className="lesson-content">
       <div className="quiz-meta">
         <div className="lesson-type is-quiz"><RailIcon name="quiz" /> {activeRound ? '오답 다시 풀기' : guided ? '가리고 쓰기' : title}</div>
+        <RatingUndoSlot />
       </div>
       <div className="lesson-prompt">
         {!feedback && <p className="lesson-instruction">{requiresKanjiSpelling(prompt) ? '한자가 들어가는 단어는 한자 표기로 답하세요.' : '뜻에 맞는 일본어 표기를 써 보세요.'}</p>}

@@ -154,7 +154,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .lesson-prompt { align-self: center; padding: var(--s16) var(--s8); text-align: center; overflow-wrap: anywhere; }
 .lesson-prompt h1 { margin: 0; letter-spacing: -.04em; line-height: 1.14; }
 /* The hint region has its own track and scroll; opening a hint never re-centers the word. */
-.lesson-content.vocab-card-content { grid-template-rows: auto minmax(0, 1fr); }
+.lesson-content.vocab-card-content { grid-template-rows: auto minmax(0, 1fr) auto; }
 .vocab-card-prompt {
   align-self: stretch; min-height: 0; padding-block: 0; display: grid;
   grid-template-rows: minmax(var(--s16), .55fr) auto minmax(var(--s24), 1fr);

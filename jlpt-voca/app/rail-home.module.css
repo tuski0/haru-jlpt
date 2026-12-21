@@ -29,6 +29,8 @@
   .intro.intro { gap: var(--s8); }
   .streak { gap: var(--s8); font-size: 12px; }
 }
+.departureButton.departureButton { margin-block-end: var(--s16); }
+.stops.stops { margin-block-end: 0; }
 .stops.stops li { padding-left: 0; }
 .stops.stops li::before { content: attr(data-stop); z-index: 1; left: 0; top: 0; display: grid; place-items: center; width: 23px; height: 23px; box-sizing: border-box; border-width: 0; color: #73778a; background: #f4f3f6; font-size: 12px; font-weight: 780; line-height: 1; }
 .stops.stops li:not(:last-child)::after { left: 11px; top: 20px; bottom: -20px; }
@@ -37,7 +39,7 @@
 
 .intro.intro { margin-bottom: var(--s16); }
 .weekBlock {
-  margin: 0 0 var(--s16); padding: var(--s8) var(--s16);
+  margin: var(--s16) 0 0; padding: var(--s8) var(--s16);
   border: 0; border-radius: 15px;
   background: #fcfaf7; color: var(--ink);
 }
@@ -62,5 +64,5 @@
 .week li[aria-current=date] .weekMark { background: #efe6db; font-weight: 720; }
 @media (max-width: 680px) {
   .intro.intro { margin-bottom: var(--s8); }
-  .weekBlock { margin-bottom: var(--s8); padding: var(--s8); }
+  .weekBlock { padding: var(--s8); }
 }

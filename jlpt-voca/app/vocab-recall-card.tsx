@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { displayedMeaning, displayedReading, type Word } from '../lib/vocabulary';
 import KanjiDetails from './kanji-details';
+import { RatingUndoSlot } from './rating-undo';
 import RecallActions from './recall-actions';
 
 type Props = {
@@ -42,6 +43,7 @@ export default function VocabRecallCard({ word, label, reviewing = false, busy, 
           {reviewing && meaning && <KanjiDetails text={word.w} />}
         </div>
       </div>
+      <RatingUndoSlot reserve />
     </div>
     <div className="lesson-dock vocab-card-dock">
       <div className="card-hint-actions" role="group" aria-label="단어 힌트">
