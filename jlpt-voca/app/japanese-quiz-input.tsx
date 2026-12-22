@@ -126,9 +126,15 @@ export function QuizAnswerForm({ answer, onGrade, onSkip }: {
       </div>
     </div>
     {answer.showKana && <KanaPad disabled={answer.busy} onKey={answer.tapKana} />}
-    <div className="lesson-actions">
+    <div className="lesson-actions" onPointerDown={event => {
+      // A native IME resizes the dock on blur. Keep the input focused until the
+      // click (or native submit) fires; never grade on pointerdown or a drag.
+      if (event.isPrimary && event.button === 0 && document.activeElement === answer.field.current) {
+        event.preventDefault();
+      }
+    }}>
       {onSkip && <button className="app-secondary" type="button" disabled={answer.busy || answer.isComposing} onClick={onSkip}>모르겠어요</button>}
-      <button className="app-primary" form="rail-quiz-form" type="submit" disabled={answer.busy || !answer.ready}>정답 확인 <RailIcon name="arrow" /></button>
+      <button className="app-primary" form="rail-quiz-form" type="submit" disabled={answer.busy || !answer.ready}>제출 <RailIcon name="arrow" /></button>
     </div>
   </form>;
 }

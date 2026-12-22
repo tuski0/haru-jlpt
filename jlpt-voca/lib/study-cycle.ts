@@ -1,4 +1,4 @@
-import { completedLessonTest, type DailyProgress } from './daily.ts';
+import { completedLessonTest, logStudy, type DailyProgress } from './daily.ts';
 import { activeQuizIds, applyGrade, type Grade, type Quiz, type TestResult } from './progress.ts';
 import type { AnswerMode } from './japanese.ts';
 
@@ -67,6 +67,7 @@ export function recordQuizAnswer(progress: DailyProgress, scope: Scope, input: s
   const base = scope === 'standalone' ? progress : { ...progress, quiz };
   let next = applyGrade(base, input, grade, day);
   if (next === base) return progress;
+  next = logStudy(next, day, 'typed');
   const advanced = next.quiz?.guided === 'preview' ? { ...next.quiz, guided: 'recall' as const } : next.quiz;
   if (!advanced && quiz.kind !== 'practice') {
     const attempts = [...(quiz.attempts ?? []), { id, input, ...grade, round: quiz.round }];

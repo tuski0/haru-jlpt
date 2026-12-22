@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spellingQuestionHint } from '../lib/vocabulary.ts';
+import { spellingQuestionHint, displayedMeaning } from '../lib/vocabulary.ts';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -322,10 +322,10 @@ try {
   await changeViewport(390, 844);
 
   await verifyWeekHierarchy(false);
-  await body('새 단어 20개');
+  await body('새 단어 30개');
   await enterTest();
   await body('오늘의 학습을 마치면');
-  await verifyResponsiveAction('.test-setup > .app-primary');
+  await verifyResponsiveAction('section[aria-label="회차별 테스트"] > .app-primary');
   await captureWorkspace('typing-test-empty');
   await click('오늘의 학습으로');
   await until('Empty test action did not return to Daily Study', () => evaluate("!!document.querySelector('.mission-card')"));
@@ -337,7 +337,7 @@ try {
   await settings(true);
   await body('학습 설정');
   assert.equal(await evaluate("document.querySelector('dialog').open"), true);
-  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('dialog[open] fieldset button[aria-pressed=true]'), b=>b.textContent)"), ['20개','20문항','10자']);
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('dialog[open] fieldset button[aria-pressed=true]'), b=>b.textContent)"), ['20문항','10자']);
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('dialog[open] input[role=switch]'), input=>input.checked)"), [false,true]);
   await evaluate("document.querySelectorAll('dialog input')[0].click(); document.querySelectorAll('dialog input')[1].click()");
   await click('50문항');
@@ -454,17 +454,17 @@ try {
   assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
   await click('학습');
   await settings(true);
-  await click('50개');
+  await body('오늘의 학습 · 새 단어 30개');
   await settings(false);
-  await body('0/50');
+  await body('0/30');
   await click('학습 시작');
-  await lessonCount('1 / 50');
-  assert.equal(await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N3')).state.daily.session.newIds.length"), 50);
+  await lessonCount('1 / 30');
+  assert.equal(await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N3')).state.daily.session.newIds.length"), 30);
   await click('아는 단어');
-  await lessonCount('2 / 50');
+  await lessonCount('2 / 30');
   await evaluate("document.querySelector('.lesson-close').click()");
   await body('이어서 학습');
-  await assertWeek(0, false); // Starting another level without finishing leaves today unchecked.
+  await assertWeek(1, true); // A saved card counts immediately.
   await changeViewport(320, 640);
   await until('Paused daily action falls underneath the mobile navigation', () => evaluate(
     "innerWidth === 320 && document.querySelector('.mission-action')?.getBoundingClientRect().bottom <= document.querySelector('.rail-nav').getBoundingClientRect().top"
@@ -472,22 +472,21 @@ try {
   await changeViewport(390, 844);
   assert.equal(await evaluate("document.querySelectorAll('.mission-card .choice-grid button').length"), 0);
   await settings(true);
-  await click('10개');
   await click('10문항');
   await settings(false);
   await click('이어서 학습');
-  await lessonCount('2 / 50');
+  await lessonCount('2 / 30');
   await evaluate("document.querySelector('.lesson-close').click()");
   await level('N5');
 
 
   await click('마이페이지');
   await click('학습 기록');
-  await body('아직 마친 학습이 없어요');
+  await body('최근 학습');
   await click('학습');
   await evaluate("localStorage.setItem('haru-jlpt-v1', 'legacy-test-record')");
   await click('학습 시작');
-  await lessonCount('1 / 10');
+  await lessonCount('1 / 30');
   await verifyStableCardHints();
   await verifyResponsiveAction('.lesson-actions .app-primary');
   assert.equal(await evaluate("document.querySelector('.rail-nav')"), null);
@@ -505,18 +504,18 @@ try {
   // The full checkpoint includes first-pass flags, the one due queue, positions,
   // and any per-course/streak side effects. It never persists an undo slot.
   const undoBaseline = await readSaved();
-  await click(hard); await lessonCount('2 / 10'); await click('실행 취소');
-  await lessonCount('1 / 10'); assert.deepEqual(await readSaved(), undoBaseline);
+  await click(hard); await lessonCount('2 / 30'); await click('실행 취소');
+  await lessonCount('1 / 30'); assert.deepEqual(await readSaved(), undoBaseline);
   assert.equal(await evaluate("document.body.innerText.includes('실행 취소')"), false);
   await click(easy); await body('실행 취소');
   await until('Expired rating still offers undo', () => evaluate("!document.body.innerText.includes('실행 취소')"), 130);
-  await click(hard); await lessonCount('3 / 10');
-  await click('실행 취소'); await lessonCount('2 / 10');
+  await click(hard); await lessonCount('3 / 30');
+  await click('실행 취소'); await lessonCount('2 / 30');
   assert.equal(await evaluate("document.body.innerText.includes('실행 취소')"), false);
   assert.equal(Boolean((await readSaved()).difficult[firstLesson.newIds[1]]), false);
   // Restore this test fixture so subsequent full-cycle checks start on card one.
   await evaluate(`localStorage.setItem('haru-jlpt-train-local-v1:N5', ${JSON.stringify(JSON.stringify({version:1,state:undoBaseline}))})`);
-  await call('Page.reload'); await body('이어서 학습'); await click('이어서 학습'); await lessonCount('1 / 10');
+  await call('Page.reload'); await body('이어서 학습'); await click('이어서 학습'); await lessonCount('1 / 30');
   const noSchedule = async () => assert.equal(await evaluate(`document.querySelector('.recall-actions time, .word-due') === null && !/내일|[0-9]+일 뒤|다음 복습일/.test(document.body.innerText)`), true);
   // Only these first-pass misses enter the second test, before any date is assigned.
   const dueWords = ['会う', '青', '青い'];
@@ -527,7 +526,7 @@ try {
       await call('Page.reload');
       await body('이어서 학습');
       await click('이어서 학습');
-      await lessonCount('2 / 10');
+      await lessonCount('2 / 30');
       await body('복습 대기 1개');
     }
     assert.equal(await evaluate("document.querySelector('.kanji-detail-toggle')"), null);
@@ -537,7 +536,7 @@ try {
       assert.equal(await evaluate("document.querySelector('.lesson-kana').textContent"), word.r);
       await click('발음 접기'); await hints(false, false);
       await click('뜻 보기'); await hints(false, true);
-      assert.equal(await evaluate("document.querySelector('.lesson-meaning').textContent"), word.ko);
+      assert.equal(await evaluate("document.querySelector('.lesson-meaning').textContent"), displayedMeaning(word));
       await click('발음 보기'); await hints(true, true);
       await click('뜻 접기'); await hints(true, false);
     }
@@ -606,14 +605,32 @@ try {
   await readValue('au');
   await seesKana('あう');
   assert.deepEqual(new Set(await evaluate(`Array.from(document.querySelectorAll('.spelling-choices button[lang=ja]'), b => b.textContent)`)), new Set(['会う', '合う', '遭う']));
-  await click('会う');
+  // Real touch input rather than element.click(): a blur between touchstart
+  // and click can otherwise dismiss the native IME and move the submit button.
+  async function touchButton(selector, label) {
+    const point = await evaluate(`(() => {
+      const button = [...document.querySelectorAll(${JSON.stringify(selector)})].find(b => !b.disabled && b.textContent.trim() === ${JSON.stringify(label)});
+      const rect = button?.getBoundingClientRect();
+      if (!rect) return null;
+      const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+      return button.contains(document.elementFromPoint(x, y)) ? {x, y} : null;
+    })()`);
+    assert.ok(point, label + ' is not tappable');
+    await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  await touchButton('.spelling-choices button', '会う');
   await readValue('会う');
+  assert.equal(await evaluate("document.activeElement?.id"), 'rail-answer');
   assert.equal(await evaluate("document.querySelector('.kana-preview, .spelling-choices')"), null);
   await until('Romaji preview moved native confirm underneath the keyboard', () => evaluate("document.querySelector('button[form=rail-quiz-form]').getBoundingClientRect().bottom <= 512"));
-  await evaluate(`document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'));`);
-  await until('Focus layout did not reset after blur', () => evaluate("document.querySelector('.has-os-keyboard') === null"));
-  await click('정답 확인');
+  await evaluate(`document.querySelector('#rail-quiz-form').addEventListener('submit', () => {
+    window.__focusAtGrade = document.activeElement?.id;
+  }, { once: true, capture: true })`);
+  await touchButton('button[type=submit]', '제출');
   await body('정답이에요!');
+  assert.equal(await evaluate('window.__focusAtGrade'), 'rail-answer');
+  await evaluate(`delete window.visualViewport; window.dispatchEvent(new Event('resize'));`);
   await noSchedule();
   // Correct review advances without a second action.
   await body('파랑, 파란색');
@@ -622,7 +639,7 @@ try {
   await typeText('rail-answer', 'アオ');
   await click('青');
   await readValue('青');
-  await click('정답 확인');
+  await click('제출');
   await body('정답이에요!');
   await click('한자 상세 보기');
   await until('After grading should display kanji', () => evaluate("document.querySelector('.kanji-detail-glyph')?.innerText === '青'"));
@@ -637,7 +654,7 @@ try {
   assert.equal(await evaluate("document.querySelector('.kana-pad')"), null);
   await typeText('rail-answer', 'あおい');
   await readValue('あおい');
-  await click('정답 확인');
+  await click('제출');
   await body('정답을 확인해 보세요.');
   await noSchedule();
   await body('읽기는 맞아요. 이 단어는 한자 표기로 답해야 해요.');
@@ -666,9 +683,9 @@ try {
       await lessonCount(`2 / ${orderedCourse.length}`);
     }
     const w = byId.get(orderedCourse[i]);
-    assert.equal(await evaluate("document.querySelector('.lesson-prompt h1').innerText"), w.ko);
+    assert.equal(await evaluate("document.querySelector('.lesson-prompt h1').innerText"), displayedMeaning(w));
     await typeText('rail-answer', w.w);
-    await click('정답 확인');
+    await click('제출');
     await body('정답이에요!');
     if (i > 0 && i < orderedCourse.length-1) await nextAnswer(); // optional fast-forward
     if (i < orderedCourse.length-1) await lessonCount(`${i+2} / ${orderedCourse.length}`);
@@ -706,6 +723,7 @@ try {
     const key = 'haru-jlpt-train-local-v1:N5';
     const prior = JSON.parse(localStorage.getItem(key));
     const ids = ${JSON.stringify(oldIds)};
+    prior.state.phase = 'learn'; prior.state.batchCatalogVersion = 2;
     prior.state.learned = Object.fromEntries(ids.map(id => [id, true]));
     prior.state.quiz = { ids, index: 1, wrong: [], round: 0, attempts: [${JSON.stringify(oldAttempt)}] };
     localStorage.setItem(key, JSON.stringify(prior));
@@ -736,7 +754,7 @@ try {
   await evaluate(`document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'));`);
   await until('30-card focus layout did not reset after blur', () => evaluate("document.querySelector('.batch-quiz.has-os-keyboard') === null"));
   await click('会う');
-  await click('정답 확인');
+  await click('제출');
   await body('정답이에요!');
   const resumedBatch = (await readSaved()).quiz;
   assert.equal(resumedBatch.index, 2);
@@ -773,7 +791,7 @@ try {
   await readValue('青');
   assert.equal(await evaluate("document.querySelector('.kana-preview, .spelling-choices')"), null);
   await evaluate("document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'));");
-  await click('정답 확인');
+  await click('제출');
   await body('정답이에요!');
   await nextAnswer();
   assert.equal((await readSaved()).quiz, null);
@@ -802,7 +820,7 @@ try {
     if (i === 0) await click('모르겠어요');
     else {
       await typeText('rail-answer', byId.get(id).w);
-      await click('정답 확인');
+      await click('제출');
     }
     await body(i === 0 ? '정답을 확인해 보세요.' : '정답이에요!');
     await noSchedule();
@@ -816,7 +834,7 @@ try {
   assert.equal(stateAfterBatch.phase, 'learn');
   assert.equal(stateAfterBatch.position, 0);
   assert.deepEqual(stateAfterBatch.daily.session, dailyBeforeBatch.session);
-  assert.deepEqual(stateAfterBatch.daily.history, dailyBeforeBatch.history);
+  assert.ok(stateAfterBatch.daily.history.at(-1).typed > (dailyBeforeBatch.history.at(-1).typed ?? 0));
   assert.deepEqual(stateAfterBatch.daily.cards, dailyBeforeBatch.cards);
   assert.equal(stateAfterBatch.tests.at(-1).correct, firstQuiz.ids.length - 1);
   await click('마이페이지');
@@ -842,7 +860,7 @@ try {
   await changeViewport(390, 844);
   await click('단어장');
   await body('뜻 가리기');
-  await verifyResponsiveAction('.rail-library header button');
+  await verifyResponsiveAction('section[aria-label="회차별 학습"] > .app-primary');
   assert.equal(await evaluate("document.querySelector('.shelf-word strong').innerText"), '会う');
   await captureWorkspace('wordbook');
   // Directory navigation should replace 30 rows rather than piling up hundreds.
@@ -880,14 +898,15 @@ try {
       return q?.ids[q.index] === id;
     });
     await typeText('rail-answer', byId.get(id).w);
-    await click('정답 확인');
+    await click('제출');
     await body('정답이에요!');
     await nextAnswer();
   }
   await body('아직 헷갈리는 단어 1개');
   const afterTyping = await readSaved();
   assert.equal(afterTyping.quiz, null);
-  assert.deepEqual(afterTyping.daily, stateAfterBatch.daily);
+  assert.deepEqual({ ...afterTyping.daily, history: stateAfterBatch.daily.history }, stateAfterBatch.daily);
+  assert.equal(afterTyping.daily.history.at(-1).typed, stateAfterBatch.daily.history.at(-1).typed + expected.length);
   assert.deepEqual(afterTyping.tests.at(-1).missedIds, [expected[0]]);
   await click('헷갈린 1개만 다시 테스트');
   await lessonCount('1 / 1');
@@ -916,6 +935,9 @@ try {
   await body('풀던 테스트');
 
   await level('N4');
+  // A legacy open 29-card batch is resumable even though new units are fixed at 30.
+  await evaluate("localStorage.setItem('haru-jlpt-train-local-v1:N4', JSON.stringify({version:1,state:{learned:{},difficult:{},batch:0,position:0,phase:'learn',review:[],reviewIndex:0,pending:[],quiz:null,batchCatalogVersion:2}}))");
+  await call('Page.reload'); await body('오늘의 학습');
   await click('학습'); await body('1일 연속 학습');
   await assertWeek(1, true); // N5's completion is still checked on N4 before any N4 lesson.
   await enterBatch();
@@ -964,12 +986,12 @@ try {
   await click('학습');
   await body('오늘의 학습');
   await click('학습 시작');
-  await lessonCount('1 / 10');
+  await lessonCount('1 / 30');
   const pendingN4 = await evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N4')).state.daily.session");
   assert.deepEqual(pendingN4.reviewIds, []);
   assert.ok(pendingN4.newIds.every(id => !savedN4.learned[id]));
   for (let i = 0; i < pendingN4.newIds.length; i++) {
-    await lessonCount(`${i + 1} / 10`);
+    await lessonCount(`${i + 1} / 30`);
     await click('아는 단어');
   }
   await body('오늘 배운 단어 테스트');
@@ -998,15 +1020,15 @@ try {
   await body(candidate.ko);
   const hira = candidate.w.replace(/[ァ-ヶ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60));
   await typeText('rail-answer', hira);
-  await click('정답 확인'); await body('정답을 확인해 보세요.'); await nextAnswer(); await body('테스트를 마쳤어요.');
+  await click('제출'); await body('정답을 확인해 보세요.'); await nextAnswer(); await body('테스트를 마쳤어요.');
   const n2 = () => evaluate("JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N2')).state");
   assert.equal((await n2()).difficult[symbol.id], true);
   assert.deepEqual((await n2()).tests.at(-1).missedIds, [candidate.id]);
   await click('헷갈린 1개만 다시 테스트');
   await typeText('rail-answer', candidate.w);
-  await click('정답 확인'); await body('정답이에요!'); await body('모두 기억했어요!');
+  await click('제출'); await body('정답이에요!'); await body('모두 기억했어요!');
   await click('테스트 메뉴로'); await click('학습'); await click('학습 시작');
-  for (let i=0; i<10; i++) { await click('아는 단어'); }
+  for (let i=0, total=(await n2()).daily.session.newIds.length; i<total; i++) { await click('아는 단어'); }
   await body('복습 카드'); await body(symbol.w);
   assert.equal(await evaluate("document.querySelector('#rail-answer')"), null);
   const beforeFinalReview = await n2();
@@ -1026,7 +1048,7 @@ try {
 
   await (await import('./browser-filtered-practice.mjs')).filteredPractice({ dataset, evaluate, call, until, body, click, lessonCount, hints, typeText, level });
 
-  console.log('Chromium production smoke passed: installable standalone manifest and icons; 320/390/430/681/768/1280/1440 layouts; same-order daily typing, direct retry, streak across levels, My Page history, legacy test resume, wordbook meaning cover; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling, configured kana pad and auto-conversion, 50-question and 50-card sessions; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued; second tests only for first-pass misses, hidden schedules, no repeated retries, 30-card completion, daily integration, last-card undo, stale-tab protection, and filtered difficult-word practice.');
+  console.log('Chromium production smoke passed: installable standalone manifest and icons; 320/390/430/681/768/1280/1440 layouts; same-order daily typing, direct retry, streak across levels, My Page history, legacy test resume, wordbook meaning cover; search and real records; full focus mode; reload/resume; completion; sequential romaji preview, incomplete block, and native IME; strict spelling, configured kana pad and auto-conversion, 50-question and 30-card sessions; simulated native viewport; numbered/animated kanji; 30-card old quiz persisted/continued; second tests only for first-pass misses, hidden schedules, no repeated retries, 30-card completion, daily integration, last-card undo, stale-tab protection, and filtered difficult-word practice.');
 } finally {
   ws?.close();
   browser.kill();

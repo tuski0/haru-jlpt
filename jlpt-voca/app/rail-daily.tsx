@@ -14,7 +14,6 @@ import VocabRecallCard from './vocab-recall-card';
 import RailLandscape, { trainRoute } from './rail-landscape';
 import styles from './rail-home.module.css';
 import { offset } from '../lib/spacing';
-import { useStudySettings } from './study-settings';
 
 type DailyProps = {
   level: Level;
@@ -76,13 +75,12 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
   const [open, setOpen] = useState(false);
   const [showMisses, setShowMisses] = useState(false);
   const [shortFeedback, setFeedback] = useState<DailyAnswer>();
-  const { prefs } = useStudySettings();
   const active = progress.daily?.session;
   const feedback = active?.explanation ?? shortFeedback;
   const course = progress.courses?.daily;
   const waitingTest = Boolean(course?.quiz || course?.explanation);
   const ownCourse = Boolean(course && active?.finished && !active.extra && course.day === active.day);
-  const plan = dailyPlan(progress, words, day, prefs.dailySize);
+  const plan = dailyPlan(progress, words, day);
   const wordsById = useMemo(() => new Map([...(archivedWords ?? []), ...words].map(word => [word.id, word])), [words, archivedWords]);
   const total = plan.newIds.length + plan.reviewIds.length;
   const onNew = !waitingTest && plan.newIndex < plan.newIds.length;
@@ -136,7 +134,7 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
     if (!total && !active?.explanation) return;
     if ((!extra && (plan === active || active?.explanation)) || await mutate(() => extra
       ? beginExtraReview(progress, words, localDay())
-      : beginDaily(progress, words, localDay(), prefs.dailySize))) {
+      : beginDaily(progress, words, localDay()))) {
       setFeedback(undefined);
       answerInput.reset();
       setOpen(true);
@@ -160,10 +158,11 @@ export default function RailDaily({ level, words, archivedWords, progress, busy,
   async function grade(skip = false) {
     if (!quiz || answerInput.composing.current || (!skip && !answerInput.ready) || feedback || busy) return;
     const submitted = skip ? '' : answerInput.submittedInput;
+    const submittedDay = localDay();
     let answer: DailyAnswer | undefined;
     if (await mutate(async () => {
       const result = skip ? { correct: false, answer: expectedAnswer(quiz, quizMode) } : await checkAnswer(quiz, submitted, quizMode);
-      const next = gradeDaily(progress, submitted, result, localDay(), quizMode);
+      const next = gradeDaily(progress, submitted, result, submittedDay, quizMode);
       if (next === progress) throw new Error('복습 날짜 또는 진행 상태가 달라졌어요. 다시 불러와 주세요.');
       answer = { ...result, input: submitted, id: quiz.id, mode: quizMode };
       if (!result.correct) return { ...next, daily: { ...next.daily!, session: { ...next.daily!.session!, explanation: answer } } };

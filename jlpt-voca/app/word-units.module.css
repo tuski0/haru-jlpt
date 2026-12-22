@@ -1,0 +1,8 @@
+.picker, .selectLabel { display: grid; gap: var(--s8); }
+.picker { gap: var(--s16); }
+.head { display:flex; align-items: center; justify-content: space-between; gap: var(--s16); }
+.head svg { color: #6550a8; width: 24px; height: 24px; }
+.head h2, .picker p { margin: 0; }
+.picker p, .picker small { color: #555466; line-height: 1.5; }
+.selectLabel { font-weight: 650; }
+.selectLabel select { width: 100%; min-height: 48px; border: 0; border-radius: 12px; padding: var(--s8) var(--s16); font: inherit; color: #302744; background: #f0edf9; }

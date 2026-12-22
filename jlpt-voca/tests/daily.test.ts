@@ -15,14 +15,14 @@ const d3 = '2026-12-21';
 const d4 = '2026-12-28';
 const session = (progress: DailyProgress) => progress.daily!.session!;
 
-test('daily queue keeps source order, maximum 10 new and 10 review; existing fields survive', () => {
+test('daily queue keeps source order, maximum 30 new and 10 review; existing fields survive', () => {
   const all = Array.from({ length: 30 }, (_, i) => word(String(i)));
   const progress = { ...emptyProgress(), batch: 3, learned: Object.fromEntries(all.slice(0, 14).map(w => [w.id, true])),
     difficult: Object.fromEntries(all.slice(0, 14).map(w => [w.id, true])) };
   const started = beginDaily(progress, all, d1);
   assert.equal(started.batch, 3);
   assert.equal(started.learned, progress.learned);
-  assert.deepEqual(session(started).newIds, all.slice(14, 24).map(w => w.id));
+  assert.deepEqual(session(started).newIds, all.slice(14).map(w => w.id));
   assert.deepEqual(session(started).reviewIds, all.slice(0, 10).map(w => w.id));
   assert.equal(beginDaily(started, all, d1), started);
 });
@@ -38,9 +38,9 @@ test('new session and marked cards resume from JSON, including on the next day',
   assert.equal(session(second).finished, false);
   const finished = gradeDaily(second, 'x', wrong, d2);
   assert.equal(session(finished).finished, true);
-  assert.deepEqual(finished.daily!.history, [{ day: d2, fresh: 2, reviewed: 1, correct: 0 }]);
-  assert.equal(dailyStreak(finished, d2), 1);
-  assert.equal(dailyStreak(finished, '2026-12-19'), 1);
+  assert.deepEqual(finished.daily!.history, [{day: d1, fresh: 1, reviewed: 0, correct: 0}, { day: d2, fresh: 1, reviewed: 1, correct: 0 }]);
+  assert.equal(dailyStreak(finished, d2), 2);
+  assert.equal(dailyStreak(finished, '2026-12-19'), 2);
   assert.equal(dailyStreak(finished, '2026-12-20'), 0);
 });
 
@@ -111,7 +111,7 @@ test('ambiguous scheduled cards return as flashcards instead of disappearing or 
   const active = marked;
   assert.deepEqual(session(active).reviewIds, ['約束']);
   const finished = advanceReviewCard(active, d2, true);
-  assert.deepEqual(finished.daily!.history.at(-1), { day: d2, reviewed: 0, correct: 0, fresh: 1, cardReviews: 1 });
+  assert.deepEqual(finished.daily!.history.at(-1), { day: d2, reviewed: 0, correct: 0, fresh: 0, cardReviews: 1 });
   assert.equal(finished.daily!.cards['約束'].due, d3);
   assert.deepEqual(finished.difficult, {});
 });
@@ -149,19 +149,19 @@ test('remembering an existing card outside a review never erases or grants maste
   }
 });
 
-test('user-chosen session size is bounded by available words and fixed once started', () => {
+test('new daily sessions are fixed at 30, but old in-progress sizes and order survive', () => {
   const all = Array.from({ length: 70 }, (_, i) => word(String(i)));
-  for (const count of [10, 20, 30, 50] as const) {
-    assert.equal(dailyPlan(emptyProgress(), all, d1, count).newIds.length, count);
+  assert.equal(dailyPlan(emptyProgress(), all, d1).newIds.length, 30);
+  assert.equal(dailyPlan(emptyProgress(), all.slice(0, 7), d1).newIds.length, 7);
+  for (const size of [10,20,50]) {
+    const started = beginDaily(emptyProgress(), all, d1);
+    session(started).newIds = all.slice(0,size).map(w => w.id);
+    const paused = advanceDailyNew(started,d1);
+    assert.equal(beginDaily(paused, all, d2), paused);
+    assert.equal(session(paused).newIds.length,size);
+    assert.equal(session(paused).newIndex,1);
   }
-  assert.equal(dailyPlan(emptyProgress(), all.slice(0, 7), d1, 50).newIds.length, 7);
-  const started = beginDaily(emptyProgress(), all, d1, 50);
-  const paused = advanceDailyNew(started, d1, true);
-  assert.equal(beginDaily(paused, all, d2, 20), paused);
-  assert.equal(session(paused).newIds.length, 50);
-  assert.equal(session(paused).newIndex, 1);
 });
-
 
 test('same-day test keeps completed new and review order, skips repeats and untestable cards, and survives extra study', () => {
   const p = { ...emptyProgress(), learned: { 복습: true }, difficult: { 복습: true } };

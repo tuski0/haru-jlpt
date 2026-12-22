@@ -10,7 +10,8 @@ const sources: { id: TestPool; label: string }[] = [
   { id: 'all', label: '급수 전체' }, { id: 'learned', label: '학습한 단어' }, { id: 'difficult', label: '어려운 단어' },
 ];
 
-export default function RailTest({ level, pools, today, words, saved, awaitingExplanation, last, batches, busy, resume, start, startBatch, discard, onStudy, resumeCourse }: {
+export default function RailTest({ level, pools, today, words, saved, awaitingExplanation, last, batches, busy, resume, start, startBatch, discard, onStudy, resumeCourse, picker }: {
+  picker: React.ReactNode;
   level: Level;
   pools: Record<TestPool, string[]>;
   today: { ids: string[]; excluded: number };
@@ -37,6 +38,7 @@ export default function RailTest({ level, pools, today, words, saved, awaitingEx
 
   return <div className="rail-test station-workspace">
     <StationHeading number="02" name={`${level} · 기억 확인`} title="타이핑 테스트" note="한국어 뜻을 보고 일본어 표기로 답해 보세요." />
+    {picker}
     {!saved && awaitingExplanation && <section className="app-sheet test-setup"><h2>마지막 오답 풀이</h2><button type="button" className="app-primary" disabled={busy} onClick={resume}>이어서 테스트</button></section>}
     {saved ? <section className="app-sheet test-setup pass-card">
       <StationSign icon="type">진행 중인 테스트</StationSign>

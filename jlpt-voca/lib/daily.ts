@@ -1,4 +1,5 @@
-import { isStudySize, type StudySize } from './study-size.ts';
+import { UNIT_SIZE } from './study-size.ts';
+import type { UnitBook } from './word-units.ts';
 import { offset, recordFirstPass, scheduleRecall, type DailyCard } from './spacing.ts';
 export { localDay, MASTERY_STEP, type DailyCard } from './spacing.ts';
 import type { AnswerMode } from './japanese.ts';
@@ -6,7 +7,7 @@ import type { Grade, Progress } from './progress.ts';
 import type { Course, CourseRun, SavedExplanation } from './study-cycle.ts';
 import type { Word } from './vocabulary.ts';
 
-export const DAILY_NEW_LIMIT = 10;
+export const DAILY_NEW_LIMIT = UNIT_SIZE;
 export const DAILY_REVIEW_LIMIT = 10;
 export type DailyAnswer = Grade & { id: string; input: string; mode?: AnswerMode };
 export type DailySession = {
@@ -20,9 +21,10 @@ export type DailySession = {
   extra?: true;
   explanation?: DailyAnswer;
 };
-export type DailyResult = { day: string; fresh: number; reviewed: number; correct: number; cardReviews?: number };
+export type DailyResult = { day: string; fresh: number; reviewed: number; correct: number; cardReviews?: number; unitCards?: number; typed?: number };
 export type DailyProgress = Progress & {
   batchCatalogVersion?: 2;
+  units?: UnitBook;
   courses?: Partial<Record<Course, CourseRun>>;
   quizExplanation?: SavedExplanation;
   daily?: {
@@ -55,14 +57,14 @@ export function dueReviews(progress: DailyProgress, words: Word[], day: string):
 }
 
 /** Input words must already be sorted by the selected level's source order. */
-export function dailyPlan(progress: DailyProgress, words: Word[], day: string, newLimit: StudySize = DAILY_NEW_LIMIT): DailySession {
+export function dailyPlan(progress: DailyProgress, words: Word[], day: string): DailySession {
   const ongoing = progress.daily?.session;
   if (ongoing && (!ongoing.finished || ongoing.day >= day)) return ongoing;
 
   const cards = progress.daily?.cards ?? {};
   const newIds = words
     .filter(word => !cards[word.id] && !progress.learned[word.id])
-    .slice(0, isStudySize(newLimit) ? newLimit : DAILY_NEW_LIMIT).map(word => word.id);
+    .slice(0, DAILY_NEW_LIMIT).map(word => word.id);
   const reviewIds = dueReviews(progress, words, day).slice(0, DAILY_REVIEW_LIMIT);
 
   return {
@@ -71,9 +73,9 @@ export function dailyPlan(progress: DailyProgress, words: Word[], day: string, n
   };
 }
 
-export function beginDaily(progress: DailyProgress, words: Word[], day: string, newLimit: StudySize = DAILY_NEW_LIMIT): DailyProgress {
+export function beginDaily(progress: DailyProgress, words: Word[], day: string): DailyProgress {
   const state = progress.daily;
-  const session = dailyPlan(progress, words, day, newLimit);
+  const session = dailyPlan(progress, words, day);
   if (session === state?.session || session.finished) return progress;
   return { ...progress, daily: { ...state, cards: state?.cards ?? {}, history: state?.history ?? [], session } };
 }
@@ -89,6 +91,18 @@ export function beginExtraReview(progress: DailyProgress, words: Word[], day: st
   return { ...progress, daily: { ...daily, session } };
 }
 
+// Store only observed activity, in the same transaction as the answer. Opening
+// or resuming a lesson is not a study event; never infer dates for old saves.
+export function logStudy(progress: DailyProgress, day: string, kind: 'fresh' | 'reviewed' | 'cardReviews' | 'unitCards' | 'typed', correct = false): DailyProgress {
+  const daily = progress.daily ?? { cards: {}, session: null, history: [] };
+  const history = [...daily.history];
+  const index = history.findLastIndex(row => row.day === day);
+  const row = index >= 0 ? history[index] : { day, fresh: 0, reviewed: 0, correct: 0 };
+  const updated = { ...row, [kind]: (row[kind] ?? 0) + 1, correct: row.correct + Number(kind === 'reviewed' && correct) };
+  if (index < 0) history.push(updated); else history[index] = updated;
+  return { ...progress, daily: { ...daily, history: history.sort((a,b) => a.day.localeCompare(b.day)).slice(-400) } };
+}
+
 function finalize(progress: DailyProgress, day: string): DailyProgress {
   const daily = progress.daily!;
   const session = daily.session!;
@@ -101,13 +115,6 @@ function finalize(progress: DailyProgress, day: string): DailyProgress {
       ...daily,
       session: { ...session, day, finished: true },
       ...(!session.extra ? { testLesson: { day, ids: [...new Set([...session.newIds, ...session.reviewIds])] } } : {}),
-      history: [...daily.history, {
-        day,
-        fresh: session.newIds.length,
-        reviewed: session.answers.length,
-        correct: session.answers.filter(a => a.correct).length,
-        ...(session.reviewIndex > session.answers.length ? { cardReviews: session.reviewIndex - session.answers.length } : {}),
-      }].slice(-400),
     },
   };
 }
@@ -120,7 +127,7 @@ export function advanceDailyNew(progress: DailyProgress, day: string, mark = fal
   const next = recordFirstPass(progress, id, !mark);
   const reviewIds = mark && !daily.cards[id] && !session.reviewIds.includes(id)
     ? [...session.reviewIds, id] : session.reviewIds;
-  return finalize({ ...next, daily: { ...daily, session: { ...session, reviewIds, newIndex: session.newIndex + 1 } } }, day);
+  return logStudy(finalize({ ...next, daily: { ...daily, session: { ...session, reviewIds, newIndex: session.newIndex + 1 } } }, day), day, 'fresh');
 }
 
 export function advanceReviewCard(progress: DailyProgress, day: string, remembered: boolean): DailyProgress {
@@ -128,7 +135,7 @@ export function advanceReviewCard(progress: DailyProgress, day: string, remember
   const id = session?.reviewIds[session.reviewIndex];
   if (!session || session.finished || session.newIndex < session.newIds.length || !id || (progress.daily!.cards[id]?.due ?? day) > day) return progress;
   const next = scheduleRecall(progress, id, day, remembered, Boolean(progress.daily!.cards[id]));
-  return finalize({ ...next, daily: { ...next.daily!, session: { ...session, reviewIndex: session.reviewIndex + 1 } } }, day);
+  return logStudy(finalize({ ...next, daily: { ...next.daily!, session: { ...session, reviewIndex: session.reviewIndex + 1 } } }, day), day, 'cardReviews');
 }
 
 // A paused daily lesson may have reserved a card just rated in the library.
@@ -167,7 +174,7 @@ export function gradeDaily(progress: DailyProgress, input: string, grade: Grade,
   // Rollback of a device clock or an early action does not count toward mastery.
   if (card && card.due > day) return progress;
   const next = scheduleRecall(progress, id, day, grade.correct, Boolean(card));
-  return finalize({
+  return logStudy(finalize({
     ...next,
     daily: {
       ...next.daily!,
@@ -177,12 +184,12 @@ export function gradeDaily(progress: DailyProgress, input: string, grade: Grade,
         answers: [...session.answers, { id, input, ...grade, ...(mode ? { mode } : {}) }],
       },
     },
-  }, day);
+  }, day), day, 'reviewed', grade.correct);
 }
 
 export function completedStudyDays(progress: DailyProgress): string[] {
   const history = progress.daily?.history ?? [];
-  return history.filter(entry => entry.fresh > 0 || entry.reviewed > 0 || (entry.cardReviews ?? 0) > 0).map(entry => entry.day);
+  return history.filter(entry => entry.fresh > 0 || entry.reviewed > 0 || (entry.cardReviews ?? 0) > 0 || (entry.unitCards ?? 0) > 0 || (entry.typed ?? 0) > 0).map(entry => entry.day);
 }
 
 export function streakFromDays(days: Iterable<string>, day: string): number {

@@ -171,7 +171,7 @@ try {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'ひとつ');
     input.dispatchEvent(new Event('input',{bubbles:true}));
   })()`);
-  await click('정답 확인');await body('한자 2 / 10');
+  await click('제출');await body('한자 2 / 10');
   await click('읽기 테스트');await click('모르겠어요');
   await until('Offline mark not queued',()=>evaluate(`Object.keys(localStorage).some(k=>k.startsWith('haru-jlpt-kanji-pending-v1:')&&k.endsWith('mark:二'))`));
   await body('이 기기에 저장됨 · 연결되면 동기화');

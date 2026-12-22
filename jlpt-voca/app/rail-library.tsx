@@ -24,7 +24,7 @@ const filters = [
   { id: 'all', label: '전체' }, { id: 'learned', label: '학습한 단어' }, { id: 'difficult', label: '어려운 단어' },
 ] as const;
 
-export function RailLibrary({ level, words, progress, onBatch, onFocus }: { level: Level; words: Word[]; progress: DailyProgress; onBatch: () => void; onFocus: (active: boolean) => void }) {
+export function RailLibrary({ level, words, progress, onBatch, onFocus, picker }: { level: Level; words: Word[]; progress: DailyProgress; picker: React.ReactNode; onBatch: () => void; onFocus: (active: boolean) => void }) {
   const [query, setQuery] = useState('');
   const [composing, setComposing] = useState(false);
   const [selected, setSelected] = useState(false);
@@ -79,11 +79,12 @@ export function RailLibrary({ level, words, progress, onBatch, onFocus }: { leve
   }} />;
   return <div className="rail-library station-workspace">
     <StationHeading number="03" name={`${level} · ${words.length.toLocaleString('ko-KR')}개`} title="단어장">
-      {filter !== 'difficult' && <button type="button" className="shelf-batch-shortcut" onClick={onBatch}>
+      {filter !== 'difficult' && (progress.phase !== 'home' || progress.courses?.batch?.quiz || progress.courses?.batch?.explanation) && <button type="button" className="shelf-batch-shortcut" onClick={onBatch}>
         <span><RailIcon name="layers" />30개 묶음 학습</span>
         <strong>{progress.phase !== 'home' || progress.courses?.batch?.quiz || progress.courses?.batch?.explanation ? '학습 이어가기' : '카드 학습 시작'} <RailIcon name="arrow" /></strong>
       </button>}
     </StationHeading>
+    {picker}
     <section className="app-sheet word-shelf" aria-label="단어 검색과 목록">
       <div className="shelf-tools">
         <label htmlFor="rail-word-search"><RailIcon name="search" /><span className="visually-hidden">단어 검색</span></label>
@@ -180,10 +181,10 @@ export function RailHistory({ level, words, progress, back }: { level: Level; wo
       <h2 id="rail-recent-heading">최근 학습</h2>
       {recent.length ? <ul className="history-list">
         {recent.map((result, index) => <li className="shelf-row" key={`${result.day}-${index}`}>
-          <div><time dateTime={result.day}>{formatDay(result.day)}</time><small>새 단어 {result.fresh}개{result.cardReviews ? ` · 복습 카드 ${result.cardReviews}개` : ''}</small></div>
+          <div><time dateTime={result.day}>{formatDay(result.day)}</time><small>새 단어 {result.fresh}개{result.unitCards ? ` · 회차 카드 ${result.unitCards}개` : ''}{result.typed ? ` · 타이핑 ${result.typed}문항` : ''}{result.cardReviews ? ` · 복습 카드 ${result.cardReviews}개` : ''}</small></div>
           <span>{result.reviewed ? `복습 ${result.correct} / ${result.reviewed} 정답` : '퀴즈 없음'}</span>
         </li>)}
-      </ul> : <p>아직 마친 학습이 없어요. 오늘의 학습을 마치면 여기에 기록이 쌓여요.</p>}
+      </ul> : <p>아직 학습 기록이 없어요. 카드를 분류하거나 답을 제출하면 공부한 날짜에 기록돼요.</p>}
     </section>
   </div>;
 }

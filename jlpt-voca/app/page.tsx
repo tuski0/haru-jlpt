@@ -12,6 +12,8 @@ import { activeQuizIds, classifyWord, emptyProgress, type Grade } from '../lib/p
 import { spellingQuestionHint, wordsForLevel, type Level, type Word } from '../lib/vocabulary';
 
 import { acknowledgeExplanation, explanationFrom, finishDailyLesson, finishWordbookLesson, keepWrittenQuestions, questionSet, recordQuizAnswer, quizFor, type Scope } from '../lib/study-cycle';
+import { makeUnits, type UnitMode } from '../lib/word-units';
+import { UnitLesson, UnitPicker } from './word-units';
 import VocabOutcome from './vocab-outcome';
 import FocusSession from './focus-session';
 import RailDaily from './rail-daily';
@@ -263,6 +265,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   const [day, setDay] = useState(localDay);
   const [historyChange, setHistoryChange] = useState(0);
   const [otherRemoteDays, setOtherRemoteDays] = useState<string[]>([]);
+  const [unit, setUnit] = useState<{number:number;mode:UnitMode}>();
   const [batchPaused, setBatchPaused] = useState(false);
   const [resumeExplanation, setResumeExplanation] = useState(false);
   const [testOpen, setTestOpen] = useState<Scope>();
@@ -280,6 +283,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   const userId = session?.user.id;
   const levelWords = useMemo(() => wordsForLevel(data.words, level), [level]);
   const dailyWords = useMemo(() => catalogDailyWords(levelWords, catalogHistory.deferred, catalogHistory.splitParents), [levelWords]);
+  const units = useMemo(() => makeUnits(dailyWords), [dailyWords]);
   const archiveForLevel = useMemo(() => archivedWords.filter(word => word.levels.includes(level)), [level]);
   const hints = useMemo(
     () => new Map(levelWords.map(word => [word.id, spellingQuestionHint(word, levelWords)])),
@@ -353,6 +357,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
     onFocus(false);
     setError('');
     setRecord(undefined);
+    setUnit(undefined);
     setBatchPaused(false);
     setTestOpen(undefined);
     setFeedback(undefined);
@@ -422,7 +427,7 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
       const candidate = readLocalProgress(level);
       if (Object.keys(candidate.learned).length || Object.keys(candidate.difficult).length || candidate.daily?.session
         || candidate.daily?.history?.length || Object.keys(candidate.daily?.cards ?? {}).length || candidate.daily?.testLesson?.ids.length
-        || candidate.tests?.length || candidate.batch || candidate.position || candidate.phase !== 'home' || candidate.quiz) localImport = candidate;
+        || candidate.units || candidate.tests?.length || candidate.batch || candidate.position || candidate.phase !== 'home' || candidate.quiz) localImport = candidate;
     } catch { /* An unreadable guest record cannot be imported. */ }
   }
   const importPanel = localImport && <section className="app-sheet profile-account">
@@ -511,9 +516,10 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   async function submitBatch(input: string, mode: AnswerMode, skip = false) {
     if (!quiz || !quizWord || feedback || (!skip && !input.trim())) return;
     let grade: Grade;
+    const submittedDay = localDay();
     const saved = await mutate(async () => {
       grade = skip ? { correct: false, answer: expectedAnswer(quizWord, mode) } : await checkAnswer(quizWord, input, mode);
-      return recordQuizAnswer(progress, scope, input, mode, grade, localDay());
+      return recordQuizAnswer(progress, scope, input, mode, grade, submittedDay);
     });
     if (saved && grade.correct) setFeedback({ guided: Boolean(quiz.guided), grade, input, word: quizWord, mode, index: quiz.index, count: quizIds.length, round: quiz.round, title });
   }
@@ -592,6 +598,9 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
   const undoControl = ratingUndo && ratingUndo.scope === tab && ratingUndo.after === progress
     ? { word: ratingUndo.word, known: ratingUndo.known, disabled, onUndo: () => { void undoRating(); } } : null;
 
+  const unitActions = { level, units, progress, words: wordsById, hints, busy: disabled, onFocus, mutate, check: checkAnswer };
+  const unitPicker = (mode: UnitMode) => <UnitPicker key={mode} actions={unitActions} mode={mode} open={number => setUnit({number,mode})} />;
+
   return (
     <RatingUndoContext.Provider value={undoControl}>
       {error && <div className={syncStyles.exception} role="alert">
@@ -601,14 +610,14 @@ function Study({ client, session, level, tab, onBusyChange, onFocus, onBatch, on
         {client && <button className="app-text-btn" type="button" onClick={onLocal}>이 기기 기록으로 공부하기</button>}
       </div>}
       {notice && <div className="message" role="status">{notice}<button className="link" onClick={() => setNotice('')}>닫기</button></div>}
-      {testOpen ? (feedback || quizWord ? <RailBatchQuiz title={feedback?.title ?? title}
+      {unit ? <UnitLesson key={unit.mode + unit.number} actions={unitActions} {...unit} close={() => setUnit(undefined)} /> : testOpen ? (feedback || quizWord ? <RailBatchQuiz title={feedback?.title ?? title}
             guided={feedback?.guided ?? Boolean(quiz?.guided)} word={quizWord} feedback={feedback} index={quiz?.index ?? 0} count={quizIds.length} round={quiz?.round ?? 0}
             hint={hint} busy={disabled} onFocus={onFocus} onPause={pauseTest}
             onSubmit={submitBatch} onNext={closeBatchFeedback} /> :
         <VocabOutcome scope={scope} run={run} result={run ? run.result : progress.tests?.at(-1)} level={level} words={wordsById}
           onFocus={onFocus} onLeave={leaveOutcome} onRetry={scope === 'standalone' ? ids => { void startQuiz(ids, Math.min(ids.length, prefs.testSize), undefined, true); } : undefined} />)
-        : tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={wrapDailyMutation} onCourse={showDailyCourse} resumeExplanation={resumeExplanation} clearResume={setResumeExplanation} onPauseRating={() => setRatingUndo(undefined)} checkAnswer={checkAnswer} onFocus={onFocus} studyDays={studyDays} day={day} onTodayTest={startToday} /> : tab === 'library' ? <RailLibrary level={level} words={dailyWords} progress={progress} onBatch={openWordbook} onFocus={onFocus} /> : tab === 'profile' ? <><RailProfile level={level} local={!client} showHistory={onHistory} />{accountPanel}{importPanel}</> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} back={onProfile} /> : tab === 'test' ? (
-          <RailTest level={level} pools={pools} today={todayTest} words={wordsById} saved={quiz} awaitingExplanation={Boolean(progress.quizExplanation)} last={progress.tests?.at(-1)} batches={pendingTests}
+        : tab === 'daily' ? <RailDaily level={level} words={dailyWords} archivedWords={archiveForLevel} progress={progress} busy={disabled} canReview={canAsk} mutate={wrapDailyMutation} onCourse={showDailyCourse} resumeExplanation={resumeExplanation} clearResume={setResumeExplanation} onPauseRating={() => setRatingUndo(undefined)} checkAnswer={checkAnswer} onFocus={onFocus} studyDays={studyDays} day={day} onTodayTest={startToday} /> : tab === 'library' ? <RailLibrary picker={unitPicker('cards')} level={level} words={dailyWords} progress={progress} onBatch={openWordbook} onFocus={onFocus} /> : tab === 'profile' ? <><RailProfile level={level} local={!client} showHistory={onHistory} />{accountPanel}{importPanel}</> : tab === 'history' ? <RailHistory level={level} words={levelWords} progress={progress} back={onProfile} /> : tab === 'test' ? (
+          <RailTest picker={unitPicker('test')} level={level} pools={pools} today={todayTest} words={wordsById} saved={quiz} awaitingExplanation={Boolean(progress.quizExplanation)} last={progress.tests?.at(-1)} batches={pendingTests}
             busy={disabled} onStudy={onStudy} resumeCourse={progress.courses?.daily?.day === day && (progress.courses.daily.quiz || progress.courses.daily.explanation) ? () => { if (progress.daily?.session?.explanation) { setResumeExplanation(true); onStudy?.(); } else showDailyCourse(); } : undefined} resume={() => void resumeQuiz()}
             discard={() => { if (quiz?.kind === 'practice') void mutate(() => ({ ...progress, quiz: null, quizExplanation: undefined })); }}
             start={(ids, count, ordered) => startQuiz(ids, count, undefined, ordered)} startBatch={(ids, batch) => startQuiz(ids, ids.length, batch)} />

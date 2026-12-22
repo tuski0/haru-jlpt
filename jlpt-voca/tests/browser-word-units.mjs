@@ -1,0 +1,62 @@
+// Optional standalone E2E: start the production build and set HARU_LIVE_URL.
+// Uses Playwright with a disposable, signed-out mobile browser context.
+import assert from 'node:assert/strict';
+const {chromium} = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const browser = await chromium.launch({ headless:true, executablePath:process.env.CHROME_PATH || undefined, args:['--no-sandbox','--disable-dev-shm-usage'] });
+try {
+  const page = await browser.newPage({ viewport:{width:390,height:844}, isMobile:true, hasTouch:true, timezoneId:'Asia/Seoul', locale:'ko-KR' });
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on('pageerror', e=>errors.push(e.message));
+  const when = date => page.clock.setFixedTime(new Date(date+'T07:51:00+09:00'));
+  const read = () => page.evaluate(()=>JSON.parse(localStorage.getItem('haru-jlpt-train-local-v1:N3')).state);
+  const b = (name,exact=true)=>page.getByRole('button',{name,exact});
+  const tap = async name=>b(name).tap();
+  const screen = text=>page.getByText(text,{exact:true}).first().waitFor();
+  await when('2026-12-18');
+  await page.goto(process.env.HARU_LIVE_URL ?? 'http://localhost:3000');
+  await screen('오늘의 학습');
+  await page.evaluate(()=> {
+    localStorage.setItem('haru-jlpt-preferences-v1:local',JSON.stringify({dailySize:10,testSize:10,kanjiSize:20,appKana:false,romaji:true}));
+    localStorage.setItem('haru-jlpt-train-level-v1:local','N3');
+  });
+  await page.reload(); await screen('새 단어 30개');
+  await tap('학습 시작'); await screen('1 / 30'); await tap('아는 단어'); await screen('2 / 30');
+  const before = await read();
+  await tap('학습을 잠시 멈추고 홈으로 돌아가기'); await when('2026-12-23'); await page.reload();
+  await page.locator('[aria-label="2026-12-23 학습 미완료"]').waitFor();
+  await tap('이어서 학습'); await screen('2 / 30'); await tap('아는 단어'); await screen('3 / 30');
+  await tap('학습을 잠시 멈추고 홈으로 돌아가기');
+  await page.locator('[aria-label="2026-12-23 학습 완료"]').waitFor();
+  await page.locator('[aria-label="2026-12-18 학습 완료"]').waitFor();
+  const resumed=await read();
+  assert.deepEqual(resumed.daily.session.newIds,before.daily.session.newIds);
+  assert.deepEqual(resumed.daily.history.map(x=>[x.day,x.fresh]),[['2026-12-18',1],['2026-12-23',1]]);
+  await tap('단어장');
+  const select=page.getByRole('combobox',{name:'학습할 회차'});
+  await select.selectOption('5');
+  assert.match(await select.locator('option:checked').innerText(),/121–150/);
+  await b('5회차 학습 시작 · 30개').tap(); await screen('1 / 30');
+  const card=await page.locator('.vocab-card-prompt h1').innerText();
+  await tap('모르는 단어'); await screen('2 / 30'); await tap('회차 학습 잠시 멈추기');
+  await select.selectOption('2'); await b('2회차 학습 시작 · 30개').tap(); await tap('아는 단어'); await screen('2 / 30');
+  await tap('회차 학습 잠시 멈추기'); await page.reload(); await tap('단어장'); await select.selectOption('5');
+  await b('5회차 학습 이어서 · 30개').tap(); await screen('2 / 30'); assert.notEqual(await page.locator('.vocab-card-prompt h1').innerText(),card);
+  await tap('회차 학습 잠시 멈추기'); await tap('테스트');
+  const testSelect=page.getByRole('combobox',{name:'테스트할 회차'});
+  await testSelect.selectOption('5'); await b('5회차 테스트 시작',false).tap();
+  await page.locator('#rail-answer').waitFor(); const active=await read();
+  const learned=active.units.rounds[5].cards.ids, tested=active.units.rounds[5].test.quiz.ids;
+  assert.ok(tested.length>0); assert.deepEqual(tested,learned.filter(id=>tested.includes(id)));
+  await tap('모르겠어요'); await screen('정답을 확인해 보세요.'); await tap('다음');
+  await tap('테스트를 잠시 멈추고 메뉴로 돌아가기');
+  const fifth=(await read()).units.rounds[5].test.quiz;
+  assert.equal(fifth.index,1);
+  const last=await testSelect.locator('option:last-child').getAttribute('value');
+  await testSelect.selectOption(last); await b(last+'회차 테스트 시작',false).tap();
+  await page.locator('#rail-answer').waitFor();
+  assert.deepEqual((await read()).units.rounds[5].test.quiz,fifth);
+  assert.deepEqual((await read()).daily.session,resumed.daily.session);
+  assert.deepEqual(errors,[]);
+  console.log('Touch browser passed: legacy 10 preference → new 30; Dec 18 + Dec 23 without duplicate or restart; N3 independent 2nd / 5th / final unit, matching test order, restart and saved cursors.');
+} finally { await browser.close(); }

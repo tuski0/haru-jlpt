@@ -129,7 +129,7 @@ try {
   };
   async function typeAnswer(value, label = '정답이에요!') {
     await typeText('rail-answer', value);
-    await click('정답 확인');
+    await click('제출');
     await body(label);
   }
   const cursor = () => evaluate("JSON.parse(localStorage.getItem('haru-jlpt-kanji-resume-v1:local'))");
@@ -193,7 +193,7 @@ try {
   await evaluate("document.querySelector('#rail-answer').blur(); delete window.visualViewport; window.dispatchEvent(new Event('resize'))");
   await typeText('rail-answer', 'ichi');
   await until('Romaji did not convert in kanji test', () => evaluate("document.querySelector('.kana-preview output')?.textContent === 'いち'"));
-  await click('정답 확인'); await body('정답이에요!');
+  await click('제출'); await body('정답이에요!');
   await body('단어 2 / 2'); // Correct answers move on automatically.
   assert.equal(await evaluate("document.querySelector('.joyo-recall-word')?.textContent"), '一つ');
   assert.equal(await mark('一'), null);
@@ -397,7 +397,7 @@ try {
   await until('The app pad did not input す', () => evaluate("document.querySelector('#rail-answer').value === 'みす'"));
   await evaluate("document.querySelector('.flick-keys [aria-label=\"탁음 붙이기 또는 떼기\"]').click()");
   await until('The app pad did not enter the reading', () => evaluate("document.querySelector('#rail-answer').value === 'みず'"));
-  await click('정답 확인'); await body('정답이에요!'); await body('단어 2 / 2');
+  await click('제출'); await body('정답이에요!'); await body('단어 2 / 2');
   assert.equal(await mark('水'), 'review');
   await typeAnswer('すいようび'); await lessonGlyph('木');
   await until('Completed glyph was not removed from review', async () => await mark('水') === 'seen');
