@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { DailyProgress } from '../lib/daily';
-import { beginUnit, dismissUnitFeedback, gradeUnit, rateUnit, type Unit, type UnitMode } from '../lib/word-units';
+import { beginUnit, dismissUnitFeedback, gradeUnit, rateUnit, unitSummary, type Unit, type UnitMode } from '../lib/word-units';
 import { localDay } from '../lib/spacing';
 import { expectedAnswer, type AnswerMode } from '../lib/japanese';
 import type { Grade } from '../lib/progress';
@@ -19,28 +19,51 @@ export type UnitActions = {
   check: (w:Word, input:string, mode:AnswerMode) => Promise<Grade>;
 };
 export function UnitPicker({ actions: a, mode, open }: { actions: UnitActions; mode: UnitMode; open: (n:number) => void }) {
-  const [selected, setSelected] = useState(a.progress.units?.last[mode] ?? 1);
-  const unit = a.units[selected - 1] ?? a.units[0];
-  if (!unit) return null;
+  const PAGE = 15;
   const cards = mode === 'cards';
-  const state = a.progress.units?.rounds[unit.number];
-  const count = cards ? unit.ids.length : unit.ids.filter(id => a.hints.get(id)?.eligible).length;
-  const active = cards ? !!state?.cards && state.cards.index < state.cards.ids.length : !!state?.test?.quiz || !!state?.test?.explanation;
-  const done = cards ? !!state?.cards && !active : !!state?.test?.result && !active;
+  const groups = Math.ceil(a.units.length / PAGE);
+  const [group, setGroup] = useState(() => Math.floor(Math.max(0,(a.progress.units?.last[mode] ?? 1)-1)/PAGE));
+  const current = Math.min(group, Math.max(0,groups-1));
+  const eligible = (id:string) => a.hints.get(id)?.eligible === true;
+  const rows = a.units.map(unit => ({ unit, ...unitSummary(a.progress,unit,mode,eligible) }));
+  if (!rows.length) return null;
+  const total = rows.reduce((sum,r)=>sum+r.count,0);
+  const completed = cards ? rows.reduce((sum,r)=>sum+r.seen,0) : rows.filter(r=>r.done).length;
+  const max = cards ? total : rows.length;
   const label = cards ? '학습' : '테스트';
-  const portion = cards ? state?.cards?.index : state?.test?.quiz?.index;
   return <section className={'app-sheet '+styles.picker} aria-label={'회차별 '+label}>
-    <div className={styles.head}><div><span className="view-kicker">{a.level} · 총 {a.units.length}회차</span>
-      <h2>회차별 {label}</h2></div><RailIcon name={cards ? 'book' : 'quiz'} /></div>
-    <label className={styles.selectLabel}><span>{label}할 회차</span><select value={unit.number} onChange={e => setSelected(Number(e.target.value))}>
-      {a.units.map(u => <option value={u.number} key={u.number}>{u.number}회차 · {u.start}–{u.end}번</option>)}
-    </select></label>
-    <p>{cards ? '원하는 회차부터 카드로 외워요.' : '같은 회차의 단어장 순서로 풀어요.'}
-      {' '}{active ? `진행 중 · ${portion ?? count}/${count}` : done ? '완료한 회차예요. 다시 할 수 있어요.' : '오늘의 학습과 별개로 시작할 수 있어요.'}</p>
-    {!cards && count < unit.ids.length && <small>정답을 하나로 채점하기 어려운 단어 {unit.ids.length-count}개는 제외해요.</small>}
-    <button className="app-primary" type="button" disabled={a.busy || !count} onClick={async () => {
-      if (await a.mutate(() => beginUnit(a.progress,unit,mode,id => a.hints.get(id)?.eligible === true))) open(unit.number);
-    }}>{unit.number}회차 {label} {active ? '이어서' : done ? '다시 시작' : '시작'} · {count}{cards ? '개' : '문항'} <RailIcon name="arrow" /></button>
+    <div className={styles.head}><div><span className="view-kicker">{a.level} · {rows.length}회차</span>
+      <h2>{cards ? '학습 진도' : '테스트 진도'}</h2></div>
+      <strong className={styles.total}>{completed.toLocaleString('ko-KR')}<small> / {max.toLocaleString('ko-KR')}{cards?'개':'회'}</small></strong></div>
+    <progress className={styles.progress} value={completed} max={max} aria-label={cards?'전체 단어 학습 진도':'전체 회차 응시 진도'}/>
+    <button type="button" className={styles.shortcut} onClick={()=>{
+      const target=document.getElementById(cards?'word-search-section':'other-test-section');
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'start',behavior:'auto'});
+    }}><RailIcon name={cards?'search':'type'}/>{cards?'단어 검색 및 목록':'오늘 배운 단어 · 자유 테스트'}<RailIcon name="arrow"/></button>
+    {groups > 1 && <nav className={styles.groups} aria-label="회차 범위">
+      {Array.from({length:groups},(_,i)=><button key={i} type="button" aria-pressed={i===current} onClick={()=>setGroup(i)}>
+        {i*PAGE+1}–{Math.min((i+1)*PAGE,rows.length)}회
+      </button>)}
+    </nav>}
+    <ul className={styles.rows} aria-label={label+' 회차 목록'}>
+      {rows.slice(current*PAGE,(current+1)*PAGE).map(({unit,count,active,done,cursor,seen,best})=>{
+        const status = !count ? '출제 제외' : active ? `${cursor}/${count} 진행 중` : cards
+          ? done ? '학습 완료' : seen ? `${seen}/${count} 학습` : '미학습'
+          : best ? `최고 ${best.correct}/${best.total}` : '미응시';
+        return <li key={unit.number}><button type="button" className={styles.row} data-status={active?'active':done?'done':'idle'}
+          disabled={a.busy || !count}
+          aria-label={`${unit.number}회차 ${label} ${active?'이어서':done?'다시 시작':'시작'} · ${count}${cards?'개':'문항'}`}
+          onClick={async()=>{
+            if(await a.mutate(()=>beginUnit(a.progress,unit,mode,eligible))) open(unit.number);
+          }}>
+          <span className={styles.number}>{String(unit.number).padStart(2,'0')}</span>
+          <span className={styles.info}><strong>{unit.number}회차</strong><small>{unit.start}–{unit.end}번{!cards&&count!==unit.ids.length?` · ${count}문항`:''}</small></span>
+          <span className={styles.status}>{status}{active&&!cards&&best&&<small>최고 {best.correct}/{best.total}</small>}</span>
+          <RailIcon name={done&&!active?'check':'arrow'}/>
+        </button></li>;
+      })}
+    </ul>
   </section>;
 }
 

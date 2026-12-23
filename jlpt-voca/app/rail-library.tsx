@@ -85,7 +85,7 @@ export function RailLibrary({ level, words, progress, onBatch, onFocus, picker }
       </button>}
     </StationHeading>
     {picker}
-    <section className="app-sheet word-shelf" aria-label="단어 검색과 목록">
+    <section id="word-search-section" tabIndex={-1} className="app-sheet word-shelf" aria-label="단어 검색과 목록">
       <div className="shelf-tools">
         <label htmlFor="rail-word-search"><RailIcon name="search" /><span className="visually-hidden">단어 검색</span></label>
         <input ref={field} id="rail-word-search" type="search" value={query} placeholder="한국어 · 일본어 · 영문 발음"

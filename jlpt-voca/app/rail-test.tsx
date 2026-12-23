@@ -39,8 +39,8 @@ export default function RailTest({ level, pools, today, words, saved, awaitingEx
   return <div className="rail-test station-workspace">
     <StationHeading number="02" name={`${level} · 기억 확인`} title="타이핑 테스트" note="한국어 뜻을 보고 일본어 표기로 답해 보세요." />
     {picker}
-    {!saved && awaitingExplanation && <section className="app-sheet test-setup"><h2>마지막 오답 풀이</h2><button type="button" className="app-primary" disabled={busy} onClick={resume}>이어서 테스트</button></section>}
-    {saved ? <section className="app-sheet test-setup pass-card">
+    {!saved && awaitingExplanation && <section id="other-test-section" tabIndex={-1} className="app-sheet test-setup"><h2>마지막 오답 풀이</h2><button type="button" className="app-primary" disabled={busy} onClick={resume}>이어서 테스트</button></section>}
+    {saved ? <section id="other-test-section" tabIndex={-1} className="app-sheet test-setup pass-card">
       <StationSign icon="type">진행 중인 테스트</StationSign>
       <div className="section-split"><h2>풀던 테스트</h2><strong>{savedDone} / {savedTotal}</strong></div>
       <Meter value={savedDone} total={savedTotal} />
@@ -51,7 +51,7 @@ export default function RailTest({ level, pools, today, words, saved, awaitingEx
         <div><button type="button" className="app-text-btn" onClick={() => setConfirmEnd(false)}>취소</button>
           <button type="button" className="app-text-btn" disabled={busy} onClick={() => { setConfirmEnd(false); discard(); }}>이번 테스트 지우기</button></div>
       </div> : <button type="button" className="app-text-btn quiet-action" onClick={() => setConfirmEnd(true)}>다른 범위로 시작하기</button>)}
-    </section> : <section className="app-sheet test-setup pass-card" aria-label="테스트 설정">
+    </section> : <section id={awaitingExplanation ? undefined : "other-test-section"} tabIndex={-1} className="app-sheet test-setup pass-card" aria-label="테스트 설정">
       <StationSign icon="type">{today.ids.length ? `오늘의 출제표 · ${today.ids.length}문항` : `${level} · 오늘의 출제표`}</StationSign>
       <h2>오늘 배운 단어</h2>
       <p>{today.ids.length ? '오늘의 학습에서 본 순서 그대로, 답안을 미리 보지 않고 풀어요.'

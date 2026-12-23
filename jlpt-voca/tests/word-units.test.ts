@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { emptyProgress } from '../lib/progress.ts';
 import { completedStudyDays, beginDaily, advanceDailyNew } from '../lib/daily.ts';
-import { makeUnits, beginUnit, rateUnit, gradeUnit, dismissUnitFeedback } from '../lib/word-units.ts';
+import { makeUnits, beginUnit, rateUnit, gradeUnit, dismissUnitFeedback, unitSummary } from '../lib/word-units.ts';
 import { wordsForLevel, type Word, type Level } from '../lib/vocabulary.ts';
 
 const words: Word[] = JSON.parse(readFileSync(new URL('../jlpt-words.json',import.meta.url),'utf8')).words;
@@ -58,4 +58,21 @@ test('completing and repeating a unit never locks it or overwrites unrelated qui
   assert.equal(p.units?.rounds[1]?.cards?.index,1);
   assert.equal(beginUnit(p,unit,'cards',all).units?.rounds[1]?.cards?.index,0);
   assert.equal(beginUnit(p,unit,'test',all).units?.rounds[1]?.test?.quiz?.index,0);
+});
+
+test('unit list includes daily learning progress and keeps best score across repeats', () => {
+  const deck=wordsForLevel(words,'N5').slice(0,2), [unit]=makeUnits(deck);
+  let p=advanceDailyNew(beginDaily(emptyProgress(),deck,day1),day1);
+  assert.equal(unitSummary(p,unit,'cards',all).seen,1);
+  p=beginUnit(p,unit,'test',all);
+  p=gradeUnit(p,1,unit.ids[0],'x','spelling',{correct:true,answer:'x'},day2);
+  p=gradeUnit(p,1,unit.ids[1],'x','spelling',{correct:true,answer:'x'},day2);
+  assert.equal(unitSummary(p,unit,'test',all).best?.correct,2);
+  p=beginUnit(JSON.parse(JSON.stringify(p)),unit,'test',all);
+  assert.equal(unitSummary(p,unit,'test',all).best?.correct,2);
+  p=gradeUnit(p,1,unit.ids[0],'','spelling',{correct:false,answer:'x'},day2);
+  p=dismissUnitFeedback(p,1);
+  p=gradeUnit(p,1,unit.ids[1],'x','spelling',{correct:true,answer:'x'},day2);
+  assert.equal(p.units?.rounds[1].test?.result?.correct,1);
+  assert.equal(unitSummary(p,unit,'test',all).best?.correct,2);
 });

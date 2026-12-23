@@ -10,7 +10,7 @@ export type UnitMode = 'cards' | 'test';
 export type Unit = { number: number; start: number; end: number; ids: string[] };
 export type UnitState = {
   cards?: { ids: string[]; index: number; known: number };
-  test?: { quiz: Quiz | null; explanation?: SavedExplanation; result?: TestResult };
+  test?: { quiz: Quiz | null; explanation?: SavedExplanation; result?: TestResult; best?: TestResult };
 };
 export type UnitBook = { rounds: Record<number, UnitState>; last: Partial<Record<UnitMode, number>> };
 
@@ -35,7 +35,7 @@ export function beginUnit(p: DailyProgress, unit: Unit, mode: UnitMode, eligible
   }
   if (run?.test?.quiz || run?.test?.explanation) return setUnit(p, unit.number, mode, { test: run.test });
   const ids = unit.ids.filter(eligible);
-  return ids.length ? setUnit(p, unit.number, mode, { test: { quiz: questionSet(ids,'practice') } }) : p;
+  return ids.length ? setUnit(p, unit.number, mode, { test: { quiz: questionSet(ids,'practice'), best: run?.test?.best ?? run?.test?.result } }) : p;
 }
 export function rateUnit(p: DailyProgress, n: number, expectedId: string, known: boolean, day: string): DailyProgress {
   const cards = p.units?.rounds[n]?.cards;
@@ -48,10 +48,33 @@ export function gradeUnit(p: DailyProgress, n: number, expectedId: string, input
   const t = p.units?.rounds[n]?.test;
   if (!t?.quiz || t.explanation || t.quiz.ids[t.quiz.index] !== expectedId) return p;
   const next = recordQuizAnswer({ ...p, quiz: t.quiz, quizExplanation: undefined }, 'standalone', input, mode, grade, day);
+  const result = !next.quiz ? next.tests?.at(-1) : undefined;
+  const previousBest = t.best ?? t.result;
+  const best = result && (!previousBest || result.correct * previousBest.total >= previousBest.correct * result.total)
+    ? result : previousBest;
   return setUnit({ ...next, quiz: p.quiz, quizExplanation: p.quizExplanation }, n, 'test',
-    { test: { quiz: next.quiz, explanation: next.quizExplanation, ...(!next.quiz && { result: next.tests?.at(-1) }) } });
+    { test: { quiz: next.quiz, explanation: next.quizExplanation, result, best } });
 }
 export function dismissUnitFeedback(p: DailyProgress, n: number): DailyProgress {
   const t = p.units?.rounds[n]?.test;
   return t?.explanation ? setUnit(p,n,'test',{ test: { ...t, explanation: undefined } }) : p;
+}
+
+// Count unique catalog words already seen, including the daily route. A repeat
+// keeps its own cursor without resetting this overall learning progress.
+export function unitSummary(p: DailyProgress, unit: Unit, mode: UnitMode, eligible: (id:string)=>boolean) {
+  const state = p.units?.rounds[unit.number];
+  if (mode === 'cards') {
+    const count = unit.ids.length;
+    const seen = unit.ids.filter(id => !!(p.learned[id] || p.daily?.cards[id])).length;
+    const run = state?.cards;
+    const active = !!run && run.index < run.ids.length;
+    return { count, seen, active, done: seen === count, cursor: active ? run.index : seen, best: undefined };
+  }
+  const test = state?.test;
+  const quiz = test?.quiz;
+  const count = quiz?.ids.length ?? unit.ids.filter(eligible).length;
+  const active = !!quiz || !!test?.explanation;
+  const best = test?.best ?? test?.result;
+  return { count, seen: 0, active, done: !!best, cursor: quiz?.index ?? (active ? count : 0), best };
 }
